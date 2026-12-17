@@ -1,0 +1,8 @@
+name = "osint-x"
+main = "worker.js"
+compatibility_date = "2024-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "osint_x_db"
+database_id = "60ce927a-4fd9-49bb-8db2-59c5b8e11b8a"
