@@ -178,6 +178,7 @@ function formatNum2Info(data, query) {
     const item = {};
     for (const [k, v] of Object.entries(rec)) {
       if (k === "oid" || v == null || v === "") continue;
+      if (String(v).includes("***")) continue;
       item[k] = k === "address" ? cleanAddress(v) : String(v);
     }
     const key = JSON.stringify(item);
@@ -226,6 +227,7 @@ function formatLeakosint(data, query) {
       const fields = [];
       for (const [k, v] of Object.entries(rec)) {
         if (v == null || v === "" || (Array.isArray(v) && !v.length)) continue;
+        if (String(v).includes("***")) continue;
         fields.push({ k: String(k), v: String(v) });
       }
       if (fields.length) { recs.push(fields); total++; }
@@ -258,6 +260,7 @@ function formatTg(data, username, tgId, query) {
       if (username) fields.push({ k: "👤 Username", v: username });
       for (const [k, v] of Object.entries(fs)) {
         if (k === "notes" || v == null || v === "") continue;
+        if (String(v).includes("***")) continue;
         const lbl = {
           telegram_id: "🆔 Telegram ID",
           phone_number: "📞 Phone Number",
@@ -278,41 +281,112 @@ function formatTg(data, username, tgId, query) {
   };
 }
 
+// Clean generic formatter for APIs
 function formatGeneric(title, data, query) {
   if (!data || (typeof data === "object" && Object.keys(data).length === 0)) return null;
+
+  // Keys to skip completely (API metadata / provider credits)
+  const SKIP_KEYS = new Set([
+    "success", "status", "endpoint", "query", "developer", "credits",
+    "api_name", "key", "notice", "tool", "response_format", "file",
+    "duration_ms", "response_time_ms", "usage_tracked", "used", "limit",
+    "note", "admin", "owner", "api_owner", "creator", "author"
+  ]);
+
+  // Wrapper keys whose children should be flattened directly without prefix
+  const WRAPPER_KEYS = new Set(["data", "result", "response", "rtoData", "fields"]);
+
+  // Provider credit values to skip even if key is different
+  const CREDIT_PATTERNS = ["kihoerack", "YeuIin", "Your_father_786k", "CryptoGatherings"];
+
+  const isProviderCredit = (k, v) => {
+    const keyLower = String(k).toLowerCase();
+    const valStr = String(v);
+    if ((keyLower === "owner" || keyLower === "admin" || keyLower === "developer") && valStr.trim().startsWith("@")) {
+      return true;
+    }
+    for (const p of CREDIT_PATTERNS) {
+      if (valStr.includes(p)) return true;
+    }
+    return false;
+  };
+
+  const prettyKey = (k) => String(k)
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, c => c.toUpperCase());
+
   const flatten = (obj, prefix = "") => {
     const out = [];
     if (obj == null) return out;
+
     if (typeof obj !== "object") {
-      out.push({ k: prefix || "Value", v: String(obj) });
+      if (prefix) out.push({ k: prefix, v: String(obj) });
       return out;
     }
+
     if (Array.isArray(obj)) {
       obj.forEach((item, i) => {
-        if (typeof item === "object" && item !== null) {
-          out.push(...flatten(item, prefix ? prefix + " #" + (i + 1) : "#" + (i + 1)));
-        } else {
-          out.push({ k: (prefix || "Item") + " #" + (i + 1), v: String(item) });
+        const idxLabel = prefix ? `${prefix} [${i + 1}]` : `[${i + 1}]`;
+        if (item && typeof item === "object") {
+          out.push(...flatten(item, idxLabel));
+        } else if (item != null && String(item) !== "") {
+          out.push({ k: idxLabel, v: String(item) });
         }
       });
       return out;
     }
-    for (const [k, v] of Object.entries(obj)) {
-      if (v == null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
-      const key = prefix ? prefix + " → " + k : k.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-      if (typeof v === "object") {
-        const sub = flatten(v, key);
+
+    for (const [rawKey, rawVal] of Object.entries(obj)) {
+      if (rawVal == null || rawVal === "") continue;
+      if (Array.isArray(rawVal) && rawVal.length === 0) continue;
+
+      const keyLower = rawKey.toLowerCase();
+
+      // Skip meta keys at top level
+      if (!prefix && SKIP_KEYS.has(keyLower)) {
+        // But keep "owner" if it's a real name (not starting with @) in vehicle data
+        if (keyLower === "owner" && typeof rawVal === "string" && !rawVal.trim().startsWith("@")) {
+          // allow below
+        } else if (keyLower === "status" && typeof rawVal === "string" && rawVal.length > 1) {
+          // allow string status like "ACTIVE"
+        } else {
+          continue;
+        }
+      }
+
+      // Skip provider credits anywhere
+      if (typeof rawVal !== "object" && isProviderCredit(rawKey, rawVal)) continue;
+
+      // Skip masked values with ***
+      if (typeof rawVal !== "object" && String(rawVal).includes("***")) continue;
+
+      // Wrapper key: flatten directly without prefix
+      if (WRAPPER_KEYS.has(keyLower) && typeof rawVal === "object") {
+        const sub = flatten(rawVal, prefix);
+        if (sub.length) out.push(...sub);
+        continue;
+      }
+
+      const displayKey = prettyKey(rawKey);
+      const fullKey = prefix ? `${prefix} • ${displayKey}` : displayKey;
+
+      if (typeof rawVal === "object") {
+        const sub = flatten(rawVal, fullKey);
         if (sub.length) out.push(...sub);
       } else {
-        out.push({ k: key, v: String(v) });
+        out.push({ k: fullKey, v: String(rawVal) });
       }
     }
     return out;
   };
-  const fields = flatten(data).filter(f => f.v !== "");
+
+  const fields = flatten(data).filter(f => f.v !== "" && f.v !== "undefined" && f.v !== "null");
   if (!fields.length) return null;
+
   return {
-    query, type: "generic", total: 1,
+    query,
+    type: title.toLowerCase().replace(/\s+/g, "_"),
+    total: 1,
     sources: [{ name: title, info: "", records: [fields] }],
     summary: title + " result"
   };
@@ -320,13 +394,13 @@ function formatGeneric(title, data, query) {
 
 // ============ SEARCH ROUTER ============
 async function performSearch(stype, query, user) {
-  // Owner only
+  // Owner only: Leakosint
   if (stype === "leakosint") {
     if (user.role !== "admin") return null;
     const data = await fetchJson(LEAKOSINT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token: LEAKOSINT_TOKEN, request: query, limit: 100, lang: "en", type: "json" })
+      body: JSON.stringify({ token: LEAKOSINT_TOKEN, request: query, limit: 300, lang: "en", type: "json" })
     });
     return formatLeakosint(data, query);
   }
@@ -978,7 +1052,6 @@ async function handleSearchApi(request, env) {
   if (query.length < 2) return new Response(JSON.stringify({ error: "Query too short" }), { status: 400, headers: jh });
   if (stype === "tg_id" && !/^\d+$/.test(query)) return new Response(JSON.stringify({ error: "Telegram ID must be numeric" }), { status: 400, headers: jh });
 
-  // OWNER ONLY CHECK: Leakosint
   if (stype === "leakosint" && user.role !== "admin") {
     return new Response(JSON.stringify({ error: "Leakosint is Owner-only. Access denied." }), { status: 403, headers: jh });
   }
@@ -1084,7 +1157,7 @@ export default {
           active: "phone", type: "phone",
           title: "PHONE NUMBER LOOKUP",
           subtitle: "Search Indian phone number for full name, address, documents and circle.",
-          placeholder: "Enter 10-digit or 12-digit phone number (e.g. 9510628940)",
+          placeholder: "Enter 10-digit or 12-digit phone number",
           icon: "📱"
         });
       }
@@ -1120,7 +1193,7 @@ export default {
           active: "pakcnic", type: "pakcnic",
           title: "PAK CNIC LOOKUP",
           subtitle: "Pakistan CNIC details lookup.",
-          placeholder: "Enter 13-digit CNIC (e.g. 1234512345671)",
+          placeholder: "Enter 13-digit CNIC",
           icon: "🇵🇰"
         });
       }
@@ -1129,7 +1202,7 @@ export default {
           active: "gst", type: "gst",
           title: "GST INFO LOOKUP",
           subtitle: "Search GST details by business name.",
-          placeholder: "Enter business name (e.g. Amazon)",
+          placeholder: "Enter business name",
           icon: "🧾"
         });
       }
@@ -1138,7 +1211,7 @@ export default {
           active: "pincode", type: "pincode",
           title: "PINCODE LOOKUP",
           subtitle: "India pincode details.",
-          placeholder: "Enter 6-digit pincode (e.g. 411001)",
+          placeholder: "Enter 6-digit pincode",
           icon: "📍"
         });
       }
@@ -1147,7 +1220,7 @@ export default {
           active: "vehicle", type: "vehicle",
           title: "VEHICLE INFO",
           subtitle: "RTO vehicle details lookup.",
-          placeholder: "Enter vehicle number (e.g. RJ14CV0002)",
+          placeholder: "Enter vehicle number",
           icon: "🚗"
         });
       }
@@ -1156,7 +1229,7 @@ export default {
           active: "ifsc", type: "ifsc",
           title: "IFSC CODE LOOKUP",
           subtitle: "Bank IFSC details lookup.",
-          placeholder: "Enter IFSC code (e.g. SBIN0001234)",
+          placeholder: "Enter IFSC code",
           icon: "🏦"
         });
       }
@@ -1165,7 +1238,7 @@ export default {
           active: "ip", type: "ip",
           title: "IP LOOKUP",
           subtitle: "IP address details lookup.",
-          placeholder: "Enter IP address (e.g. 106.192.134.155)",
+          placeholder: "Enter IP address",
           icon: "🌐"
         });
       }
@@ -1174,7 +1247,7 @@ export default {
           active: "weather", type: "weather",
           title: "WEATHER LOOKUP",
           subtitle: "City weather info lookup.",
-          placeholder: "Enter city name (e.g. Delhi)",
+          placeholder: "Enter city name",
           icon: "🌦️"
         });
       }
@@ -1190,10 +1263,8 @@ export default {
         });
       }
 
-      // API
       if (path === "/api/search" && method === "POST") return await handleSearchApi(request, env);
 
-      // ADMIN
       if (path === "/admin" && method === "GET") return await handleAdminPage(request, env, url);
       if (path === "/admin/create_user" && method === "POST") return await handleAdminCreateUser(request, env, url);
       if (path === "/admin/add_credits" && method === "POST") return await handleAdminAddCredits(request, env, url);
