@@ -9,19 +9,17 @@ const TG_ID_API = "https://osint.invalidayushh.workers.dev/id?key=Rajpoot2.0&q=@
 const TG_NUM_API_1 = "https://rootx-osint.in/?type=leakosint&key=teamkorn&query={}";
 const TG_NUM_API_2 = "https://altaf-api-maker.base44.app/functions/lookup?tool=tgnum&key=Demo&q={}";
 
-// PUBLIC PHONE API (for all users)
-const PHONE_NUM2INFO_API = "https://num2info.invalidayushh.workers.dev/search/any?q={}";
-
-// OWNER / ADMIN ONLY APIs
-const OWNER_APIS = {
-  weather:   "https://rack-weather.vercel.app/api/weather/{}",
+// PUBLIC APIs (All logged-in users)
+const APIS = {
+  phone:    "https://num2info.invalidayushh.workers.dev/search/any?q={}",
   truecaller:"https://rack-72au.onrender.com/truecaller?q={}",
-  pakcnic:   "https://rack-72au.onrender.com/pak-cnic?q={}",
-  gst:       "https://rack-gstinfo.vercel.app/all-search?name={}",
-  pincode:   "https://rack-pincodeapi.vercel.app/api?search={}",
-  vehicle:   "https://vehicleinfo-byrack.vercel.app/api?search={}",
-  ifsc:      "https://vercei-kappa.vercel.app/ifsc?code={}",
-  ip:        "https://ip-dwy8.onrender.com/api/rackipapi?ip={}"
+  pakcnic:  "https://rack-72au.onrender.com/pak-cnic?q={}",
+  gst:      "https://rack-gstinfo.vercel.app/all-search?name={}",
+  pincode:  "https://rack-pincodeapi.vercel.app/api?search={}",
+  vehicle:  "https://vehicleinfo-byrack.vercel.app/api?search={}",
+  ifsc:     "https://vercei-kappa.vercel.app/ifsc?code={}",
+  ip:       "https://ip-dwy8.onrender.com/api/rackipapi?ip={}",
+  weather:  "https://rack-weather.vercel.app/api/weather/{}"
 };
 
 const APP_NAME = "RAJPUT INFO XXX";
@@ -35,7 +33,7 @@ const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36",
-  "Accept": "application/json, text/plain, */*",
+  "Accept": "application/json, text/plain, */*"
 };
 
 // ============ CRYPTO ============
@@ -168,7 +166,6 @@ function extractTgId(data) {
   return null;
 }
 
-// Phone number via num2info (PUBLIC)
 function formatNum2Info(data, query) {
   if (!data || typeof data !== "object" || data.status !== "success") return null;
   const records = data.data || [];
@@ -207,9 +204,7 @@ function formatNum2Info(data, query) {
   });
 
   return {
-    query,
-    type: "phone",
-    total: recs.length,
+    query, type: "phone", total: recs.length,
     sources: [{ name: "PHONE NUMBER DATABASE", info: "", records: recs }],
     summary: recs.length + " unique records found"
   };
@@ -283,7 +278,6 @@ function formatTg(data, username, tgId, query) {
   };
 }
 
-// Generic formatter for Owner-only APIs
 function formatGeneric(title, data, query) {
   if (!data || (typeof data === "object" && Object.keys(data).length === 0)) return null;
   const flatten = (obj, prefix = "") => {
@@ -296,19 +290,19 @@ function formatGeneric(title, data, query) {
     if (Array.isArray(obj)) {
       obj.forEach((item, i) => {
         if (typeof item === "object" && item !== null) {
-          out.push({ k: prefix + " #" + (i + 1), v: "" });
-          out.push(...flatten(item, prefix + " #" + (i + 1)));
+          out.push(...flatten(item, prefix ? prefix + " #" + (i + 1) : "#" + (i + 1)));
         } else {
-          out.push({ k: prefix + " #" + (i + 1), v: String(item) });
+          out.push({ k: (prefix || "Item") + " #" + (i + 1), v: String(item) });
         }
       });
       return out;
     }
     for (const [k, v] of Object.entries(obj)) {
-      if (v == null || v === "") continue;
-      const key = prefix ? prefix + " → " + k : k;
+      if (v == null || v === "" || (Array.isArray(v) && v.length === 0)) continue;
+      const key = prefix ? prefix + " → " + k : k.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
       if (typeof v === "object") {
-        out.push(...flatten(v, key));
+        const sub = flatten(v, key);
+        if (sub.length) out.push(...sub);
       } else {
         out.push({ k: key, v: String(v) });
       }
@@ -318,22 +312,17 @@ function formatGeneric(title, data, query) {
   const fields = flatten(data).filter(f => f.v !== "");
   if (!fields.length) return null;
   return {
-    query,
-    type: "owner_" + title,
-    total: 1,
-    sources: [{ name: title, info: "Owner-only API result", records: [fields] }],
-    summary: title + " lookup completed"
+    query, type: "generic", total: 1,
+    sources: [{ name: title, info: "", records: [fields] }],
+    summary: title + " result"
   };
 }
 
 // ============ SEARCH ROUTER ============
 async function performSearch(stype, query, user) {
-  // PUBLIC
-  if (stype === "phone") {
-    const data = await fetchJson(PHONE_NUM2INFO_API.replace("{}", encodeURIComponent(query)));
-    return formatNum2Info(data, query);
-  }
+  // Owner only
   if (stype === "leakosint") {
+    if (user.role !== "admin") return null;
     const data = await fetchJson(LEAKOSINT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -341,6 +330,14 @@ async function performSearch(stype, query, user) {
     });
     return formatLeakosint(data, query);
   }
+
+  // Public - Phone
+  if (stype === "phone") {
+    const data = await fetchJson(APIS.phone.replace("{}", encodeURIComponent(query)));
+    return formatNum2Info(data, query);
+  }
+
+  // Public - Telegram Username -> ID -> Number
   if (stype === "tg_user") {
     const uname = query.replace(/^@/, "");
     const rId = await fetchJson(TG_ID_API.replace("{}", uname));
@@ -350,52 +347,60 @@ async function performSearch(stype, query, user) {
     if (!rNum) rNum = await fetchJson(TG_NUM_API_2.replace("{}", tgId));
     return formatTg(rNum, "@" + uname, tgId, query);
   }
+
+  // Public - Telegram ID -> Number
   if (stype === "tg_id") {
     let rNum = await fetchJson(TG_NUM_API_1.replace("{}", query));
     if (!rNum) rNum = await fetchJson(TG_NUM_API_2.replace("{}", query));
     return formatTg(rNum, null, query, query);
   }
 
-  // OWNER ONLY
-  if (stype === "owner_weather") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.weather.replace("{}", encodeURIComponent(query)));
-    return formatGeneric("WEATHER LOOKUP", data, query);
-  }
-  if (stype === "owner_truecaller") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.truecaller.replace("{}", encodeURIComponent(query)));
+  // Public - Truecaller
+  if (stype === "truecaller") {
+    const data = await fetchJson(APIS.truecaller.replace("{}", encodeURIComponent(query)));
     return formatGeneric("TRUECALLER LOOKUP", data, query);
   }
-  if (stype === "owner_pakcnic") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.pakcnic.replace("{}", encodeURIComponent(query)));
+
+  // Public - Pak CNIC
+  if (stype === "pakcnic") {
+    const data = await fetchJson(APIS.pakcnic.replace("{}", encodeURIComponent(query)));
     return formatGeneric("PAK CNIC LOOKUP", data, query);
   }
-  if (stype === "owner_gst") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.gst.replace("{}", encodeURIComponent(query)));
-    return formatGeneric("GST LOOKUP", data, query);
+
+  // Public - GST
+  if (stype === "gst") {
+    const data = await fetchJson(APIS.gst.replace("{}", encodeURIComponent(query)));
+    return formatGeneric("GST INFO LOOKUP", data, query);
   }
-  if (stype === "owner_pincode") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.pincode.replace("{}", encodeURIComponent(query)));
+
+  // Public - Pincode
+  if (stype === "pincode") {
+    const data = await fetchJson(APIS.pincode.replace("{}", encodeURIComponent(query)));
     return formatGeneric("PINCODE LOOKUP", data, query);
   }
-  if (stype === "owner_vehicle") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.vehicle.replace("{}", encodeURIComponent(query.toUpperCase())));
-    return formatGeneric("VEHICLE LOOKUP", data, query);
+
+  // Public - Vehicle
+  if (stype === "vehicle") {
+    const data = await fetchJson(APIS.vehicle.replace("{}", encodeURIComponent(query.toUpperCase())));
+    return formatGeneric("VEHICLE INFO LOOKUP", data, query);
   }
-  if (stype === "owner_ifsc") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.ifsc.replace("{}", encodeURIComponent(query.toUpperCase())));
-    return formatGeneric("IFSC LOOKUP", data, query);
+
+  // Public - IFSC
+  if (stype === "ifsc") {
+    const data = await fetchJson(APIS.ifsc.replace("{}", encodeURIComponent(query.toUpperCase())));
+    return formatGeneric("IFSC CODE LOOKUP", data, query);
   }
-  if (stype === "owner_ip") {
-    if (user.role !== "admin") return null;
-    const data = await fetchJson(OWNER_APIS.ip.replace("{}", encodeURIComponent(query)));
+
+  // Public - IP
+  if (stype === "ip") {
+    const data = await fetchJson(APIS.ip.replace("{}", encodeURIComponent(query)));
     return formatGeneric("IP LOOKUP", data, query);
+  }
+
+  // Public - Weather
+  if (stype === "weather") {
+    const data = await fetchJson(APIS.weather.replace("{}", encodeURIComponent(query)));
+    return formatGeneric("WEATHER LOOKUP", data, query);
   }
 
   return null;
@@ -449,12 +454,12 @@ button.danger{background:linear-gradient(90deg,#8b0000,#ff3b3b);color:#fff}
 .lbl{color:#00ff9d;font-weight:900}
 .warn{color:#ffbd2e}
 .divider{color:#0a6b47;margin:6px 0;display:block}
-.grid-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-.menu-card{display:block;text-decoration:none;color:#c9ffe7;background:rgba(0,255,157,.05);border:1px solid rgba(0,255,157,.35);border-radius:10px;padding:16px;transition:.15s}
+.grid-menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.menu-card{display:block;text-decoration:none;color:#c9ffe7;background:rgba(0,255,157,.05);border:1px solid rgba(0,255,157,.35);border-radius:10px;padding:14px;transition:.15s}
 .menu-card:hover{background:rgba(0,255,157,.14);border-color:#00ff9d;box-shadow:0 0 18px rgba(0,255,157,.3);transform:translateY(-2px)}
-.menu-card .ic{font-size:22px;margin-bottom:6px}
-.menu-card h3{font-size:14px;color:#00ff9d;margin-bottom:5px}
-.menu-card p{font-size:11.5px;color:#8ecfb2;line-height:1.5}
+.menu-card .ic{font-size:20px;margin-bottom:4px}
+.menu-card h3{font-size:13.5px;color:#00ff9d;margin-bottom:4px}
+.menu-card p{font-size:11px;color:#8ecfb2;line-height:1.45}
 .menu-card.owner{border-color:rgba(189,0,255,.5);background:rgba(189,0,255,.08)}
 .menu-card.owner h3{color:#d580ff}
 table{width:100%;border-collapse:collapse;font-size:12px}
@@ -504,11 +509,10 @@ function layout({ title, user, active, content, extraScript = "" }) {
     <div class="brand glow">💀 ${APP_NAME}<small>${APP_TAG}</small></div>
     <div class="nav">
       <a href="/dashboard" class="${active==='dashboard'?'active':''}">🏠 HOME</a>
-      <a href="/phone" class="${active==='phone'?'active':''}">📱 PHONE NUMBER</a>
-      <a href="/leakosint" class="${active==='leakosint'?'active':''}">🔍 LEAKOSINT</a>
-      <a href="/tg-username" class="${active==='tg-username'?'active':''}">👤 TG USERNAME</a>
+      <a href="/phone" class="${active==='phone'?'active':''}">📱 PHONE</a>
+      <a href="/tg-username" class="${active==='tg-username'?'active':''}">👤 TG USER</a>
       <a href="/tg-id" class="${active==='tg-id'?'active':''}">🆔 TG ID</a>
-      ${isAdmin ? `<a href="/owner" class="${active==='owner'?'active':''}">👑 OWNER TOOLS</a><a href="/admin" class="${active==='admin'?'active':''}">⚙️ ADMIN</a>` : ""}
+      ${isAdmin ? `<a href="/leakosint" class="${active==='leakosint'?'active':''}">🔍 LEAK (OWNER)</a><a href="/admin" class="${active==='admin'?'active':''}">⚙️ ADMIN</a>` : ""}
       <a class="wa" href="https://wa.me/14314527932?text=DARKNESS" target="_blank">📞 CONTACT OWNER</a>
       <a class="logout" href="/logout">⏻ LOGOUT</a>
     </div>
@@ -576,45 +580,63 @@ function dashboardPage({ user, logs, maintenance }) {
     </div>
 
     <div class="panel">
-      <h2>🚀 PUBLIC SEARCH MODULES</h2>
+      <h2>🚀 ALL SEARCH MODULES</h2>
       <div class="grid-menu">
         <a class="menu-card" href="/phone">
-          <div class="ic">📱</div>
-          <h3>PHONE NUMBER SEARCH</h3>
-          <p>Search Indian phone numbers and get full name, address, circle & documents.</p>
+          <div class="ic">📱</div><h3>PHONE NUMBER SEARCH</h3>
+          <p>Indian phone number full details (name, address, docs, circle).</p>
         </a>
         <a class="menu-card" href="/tg-username">
-          <div class="ic">👤</div>
-          <h3>TELEGRAM USERNAME → NUMBER</h3>
-          <p>Resolve Telegram username to ID and then fetch linked phone number.</p>
+          <div class="ic">👤</div><h3>TELEGRAM USERNAME → NUMBER</h3>
+          <p>Resolve username to ID, then fetch linked phone number.</p>
         </a>
         <a class="menu-card" href="/tg-id">
-          <div class="ic">🆔</div>
-          <h3>TELEGRAM USER ID → NUMBER</h3>
-          <p>Direct Telegram User ID lookup for linked number and country info.</p>
+          <div class="ic">🆔</div><h3>TELEGRAM USER ID → NUMBER</h3>
+          <p>Direct Telegram User ID lookup for linked phone number.</p>
         </a>
-        <a class="menu-card" href="/leakosint">
-          <div class="ic">🔍</div>
-          <h3>LEAKOSINT SEARCH</h3>
-          <p>Search email, phone, name or username across leak databases.</p>
+        <a class="menu-card" href="/truecaller">
+          <div class="ic">📞</div><h3>TRUECALLER LOOKUP</h3>
+          <p>Get caller info by phone number.</p>
         </a>
+        <a class="menu-card" href="/pakcnic">
+          <div class="ic">🇵🇰</div><h3>PAK CNIC LOOKUP</h3>
+          <p>Pakistan CNIC details lookup.</p>
+        </a>
+        <a class="menu-card" href="/gst">
+          <div class="ic">🧾</div><h3>GST INFO LOOKUP</h3>
+          <p>Search GST details by business name.</p>
+        </a>
+        <a class="menu-card" href="/pincode">
+          <div class="ic">📍</div><h3>PINCODE LOOKUP</h3>
+          <p>India pincode details.</p>
+        </a>
+        <a class="menu-card" href="/vehicle">
+          <div class="ic">🚗</div><h3>VEHICLE INFO</h3>
+          <p>RTO vehicle details lookup.</p>
+        </a>
+        <a class="menu-card" href="/ifsc">
+          <div class="ic">🏦</div><h3>IFSC CODE LOOKUP</h3>
+          <p>Bank IFSC details lookup.</p>
+        </a>
+        <a class="menu-card" href="/ip">
+          <div class="ic">🌐</div><h3>IP LOOKUP</h3>
+          <p>IP address details lookup.</p>
+        </a>
+        <a class="menu-card" href="/weather">
+          <div class="ic">🌦️</div><h3>WEATHER LOOKUP</h3>
+          <p>City weather info lookup.</p>
+        </a>
+        ${isAdmin ? `
+        <a class="menu-card owner" href="/leakosint">
+          <div class="ic">🔒</div><h3>LEAKOSINT (OWNER ONLY)</h3>
+          <p>Premium leak database search — restricted to Owner.</p>
+        </a>
+        <a class="menu-card owner" href="/admin">
+          <div class="ic">⚙️</div><h3>ADMIN CONTROL PANEL</h3>
+          <p>Create users, manage credits, block/unblock, maintenance.</p>
+        </a>` : ""}
       </div>
     </div>
-
-    ${isAdmin ? `
-    <div class="panel" style="border-color:rgba(189,0,255,.4)">
-      <h2 style="color:#d580ff">👑 OWNER PRIVATE TOOLS</h2>
-      <div class="grid-menu">
-        <a class="menu-card owner" href="/owner/truecaller"><div class="ic">📞</div><h3>TRUECALLER</h3><p>Truecaller number info (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/pakcnic"><div class="ic">🇵🇰</div><h3>PAK CNIC</h3><p>Pakistan CNIC details (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/gst"><div class="ic">🧾</div><h3>GST INFO</h3><p>GST search by business name (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/pincode"><div class="ic">📍</div><h3>PINCODE</h3><p>India pincode details (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/vehicle"><div class="ic">🚗</div><h3>VEHICLE INFO</h3><p>RTO vehicle details (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/ifsc"><div class="ic">🏦</div><h3>IFSC CODE</h3><p>Bank IFSC details (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/ip"><div class="ic">🌐</div><h3>IP LOOKUP</h3><p>IP address details (Owner only).</p></a>
-        <a class="menu-card owner" href="/owner/weather"><div class="ic">🌦️</div><h3>WEATHER</h3><p>City weather info (Owner only).</p></a>
-      </div>
-    </div>` : ""}
 
     <div class="panel">
       <h2>🕘 RECENT LOGS</h2>
@@ -624,7 +646,7 @@ function dashboardPage({ user, logs, maintenance }) {
   return layout({ title: "Dashboard", user, active: "dashboard", content });
 }
 
-// ============ SEARCH PAGE (GENERIC) ============
+// ============ SEARCH PAGE ============
 function searchPage({ user, active, type, title, subtitle, placeholder, icon }) {
   const storageKey = "rajput_vip_result_" + user.id;
   const content = `
@@ -793,27 +815,6 @@ load();
   return layout({ title, user, active, content, extraScript: script });
 }
 
-// ============ OWNER TOOLS HUB ============
-function ownerHubPage(user) {
-  const content = `
-    <div class="panel" style="border-color:rgba(189,0,255,.4)">
-      <h2 style="color:#d580ff">👑 OWNER PRIVATE TOOLS</h2>
-      <p style="font-size:12px;color:#c9a4e8;margin-bottom:14px">These APIs are restricted to Admin only.</p>
-      <div class="grid-menu">
-        <a class="menu-card owner" href="/owner/truecaller"><div class="ic">📞</div><h3>TRUECALLER</h3><p>Search caller info by number.</p></a>
-        <a class="menu-card owner" href="/owner/pakcnic"><div class="ic">🇵🇰</div><h3>PAK CNIC</h3><p>Pakistan CNIC lookup.</p></a>
-        <a class="menu-card owner" href="/owner/gst"><div class="ic">🧾</div><h3>GST INFO</h3><p>Search GST by business name.</p></a>
-        <a class="menu-card owner" href="/owner/pincode"><div class="ic">📍</div><h3>PINCODE</h3><p>India pincode details.</p></a>
-        <a class="menu-card owner" href="/owner/vehicle"><div class="ic">🚗</div><h3>VEHICLE INFO</h3><p>RTO vehicle details.</p></a>
-        <a class="menu-card owner" href="/owner/ifsc"><div class="ic">🏦</div><h3>IFSC CODE</h3><p>Bank IFSC lookup.</p></a>
-        <a class="menu-card owner" href="/owner/ip"><div class="ic">🌐</div><h3>IP LOOKUP</h3><p>IP address details.</p></a>
-        <a class="menu-card owner" href="/owner/weather"><div class="ic">🌦️</div><h3>WEATHER</h3><p>City weather info.</p></a>
-      </div>
-    </div>
-  `;
-  return layout({ title: "Owner Tools", user, active: "owner", content });
-}
-
 // ============ ADMIN PAGE ============
 function adminPage({ user, users, logs, maintenance, msg }) {
   const userRows = users.map(u => `<tr>
@@ -971,22 +972,21 @@ async function handleSearchApi(request, env) {
   let stype = String(body.type || "phone").trim();
   const query = String(body.query || "").trim();
 
-  const ownerOnlyTypes = ["owner_weather","owner_truecaller","owner_pakcnic","owner_gst","owner_pincode","owner_vehicle","owner_ifsc","owner_ip"];
-  const publicTypes = ["phone","leakosint","tg_user","tg_id"];
+  const allTypes = ["phone","tg_user","tg_id","truecaller","pakcnic","gst","pincode","vehicle","ifsc","ip","weather","leakosint"];
 
-  if (![...publicTypes, ...ownerOnlyTypes].includes(stype)) return new Response(JSON.stringify({ error: "Invalid search type" }), { status: 400, headers: jh });
-  if (query.length < 3) return new Response(JSON.stringify({ error: "Query too short" }), { status: 400, headers: jh });
+  if (!allTypes.includes(stype)) return new Response(JSON.stringify({ error: "Invalid search type" }), { status: 400, headers: jh });
+  if (query.length < 2) return new Response(JSON.stringify({ error: "Query too short" }), { status: 400, headers: jh });
   if (stype === "tg_id" && !/^\d+$/.test(query)) return new Response(JSON.stringify({ error: "Telegram ID must be numeric" }), { status: 400, headers: jh });
 
-  if (ownerOnlyTypes.includes(stype) && user.role !== "admin") {
-    return new Response(JSON.stringify({ error: "Owner only. Access denied." }), { status: 403, headers: jh });
+  // OWNER ONLY CHECK: Leakosint
+  if (stype === "leakosint" && user.role !== "admin") {
+    return new Response(JSON.stringify({ error: "Leakosint is Owner-only. Access denied." }), { status: 403, headers: jh });
   }
 
   if (user.is_blocked) return new Response(JSON.stringify({ error: "Account blocked" }), { status: 403, headers: jh });
   const mRes = await env.DB.prepare("SELECT value FROM settings WHERE key = 'maintenance'").first();
   if ((mRes && mRes.value === "1") && user.role !== "admin") return new Response(JSON.stringify({ error: "Maintenance ON" }), { status: 503, headers: jh });
 
-  // Charge credit (owner can search freely if admin has 999999 credits)
   if (user.credits <= 0) return new Response(JSON.stringify({ error: "No credits left. Contact admin.", remaining_credits: 0 }), { status: 402, headers: jh });
   const newCredits = user.credits - 1;
   await env.DB.prepare("UPDATE users SET credits = ? WHERE id = ?").bind(newCredits, user.id).run();
@@ -1084,17 +1084,8 @@ export default {
           active: "phone", type: "phone",
           title: "PHONE NUMBER LOOKUP",
           subtitle: "Search Indian phone number for full name, address, documents and circle.",
-          placeholder: "Enter 10-digit or 12-digit phone number",
+          placeholder: "Enter 10-digit or 12-digit phone number (e.g. 9510628940)",
           icon: "📱"
-        });
-      }
-      if (path === "/leakosint" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "leakosint", type: "leakosint",
-          title: "LEAKOSINT SEARCH",
-          subtitle: "Search email, phone, name or username across leak databases.",
-          placeholder: "Enter phone / email / name / username",
-          icon: "🔍"
         });
       }
       if (path === "/tg-username" && method === "GET") {
@@ -1115,68 +1106,87 @@ export default {
           icon: "🆔"
         });
       }
+      if (path === "/truecaller" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "truecaller", type: "truecaller",
+          title: "TRUECALLER LOOKUP",
+          subtitle: "Get caller info by phone number.",
+          placeholder: "Enter phone number (e.g. 9876543210)",
+          icon: "📞"
+        });
+      }
+      if (path === "/pakcnic" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "pakcnic", type: "pakcnic",
+          title: "PAK CNIC LOOKUP",
+          subtitle: "Pakistan CNIC details lookup.",
+          placeholder: "Enter 13-digit CNIC (e.g. 1234512345671)",
+          icon: "🇵🇰"
+        });
+      }
+      if (path === "/gst" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "gst", type: "gst",
+          title: "GST INFO LOOKUP",
+          subtitle: "Search GST details by business name.",
+          placeholder: "Enter business name (e.g. Amazon)",
+          icon: "🧾"
+        });
+      }
+      if (path === "/pincode" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "pincode", type: "pincode",
+          title: "PINCODE LOOKUP",
+          subtitle: "India pincode details.",
+          placeholder: "Enter 6-digit pincode (e.g. 411001)",
+          icon: "📍"
+        });
+      }
+      if (path === "/vehicle" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "vehicle", type: "vehicle",
+          title: "VEHICLE INFO",
+          subtitle: "RTO vehicle details lookup.",
+          placeholder: "Enter vehicle number (e.g. RJ14CV0002)",
+          icon: "🚗"
+        });
+      }
+      if (path === "/ifsc" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "ifsc", type: "ifsc",
+          title: "IFSC CODE LOOKUP",
+          subtitle: "Bank IFSC details lookup.",
+          placeholder: "Enter IFSC code (e.g. SBIN0001234)",
+          icon: "🏦"
+        });
+      }
+      if (path === "/ip" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "ip", type: "ip",
+          title: "IP LOOKUP",
+          subtitle: "IP address details lookup.",
+          placeholder: "Enter IP address (e.g. 106.192.134.155)",
+          icon: "🌐"
+        });
+      }
+      if (path === "/weather" && method === "GET") {
+        return await handleSearchPage(request, env, url, {
+          active: "weather", type: "weather",
+          title: "WEATHER LOOKUP",
+          subtitle: "City weather info lookup.",
+          placeholder: "Enter city name (e.g. Delhi)",
+          icon: "🌦️"
+        });
+      }
 
-      // OWNER PAGES
-      if (path === "/owner" && method === "GET") {
-        const user = await getAuthUser(request, env);
-        if (!user) return Response.redirect(new URL("/login", url), 302);
-        if (user.role !== "admin") return new Response("Owner only. Access denied.", { status: 403 });
-        return new Response(ownerHubPage(user), { headers: { "Content-Type": "text/html; charset=utf-8" } });
-      }
-      if (path === "/owner/truecaller" && method === "GET") {
+      // OWNER ONLY PAGE: Leakosint
+      if (path === "/leakosint" && method === "GET") {
         return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_truecaller",
-          title: "TRUECALLER LOOKUP", subtitle: "Owner-only Truecaller info lookup.",
-          placeholder: "Enter phone number", icon: "📞"
-        });
-      }
-      if (path === "/owner/pakcnic" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_pakcnic",
-          title: "PAK CNIC LOOKUP", subtitle: "Owner-only Pakistan CNIC lookup.",
-          placeholder: "Enter CNIC number (13 digits)", icon: "🇵🇰"
-        });
-      }
-      if (path === "/owner/gst" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_gst",
-          title: "GST INFO LOOKUP", subtitle: "Owner-only GST search by business name.",
-          placeholder: "Enter business name (e.g. Amazon)", icon: "🧾"
-        });
-      }
-      if (path === "/owner/pincode" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_pincode",
-          title: "PINCODE LOOKUP", subtitle: "Owner-only India pincode lookup.",
-          placeholder: "Enter 6-digit pincode", icon: "📍"
-        });
-      }
-      if (path === "/owner/vehicle" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_vehicle",
-          title: "VEHICLE INFO", subtitle: "Owner-only RTO vehicle lookup.",
-          placeholder: "Enter vehicle number (e.g. RJ14CV0002)", icon: "🚗"
-        });
-      }
-      if (path === "/owner/ifsc" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_ifsc",
-          title: "IFSC CODE LOOKUP", subtitle: "Owner-only bank IFSC lookup.",
-          placeholder: "Enter IFSC code (e.g. SBIN0001234)", icon: "🏦"
-        });
-      }
-      if (path === "/owner/ip" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_ip",
-          title: "IP LOOKUP", subtitle: "Owner-only IP address lookup.",
-          placeholder: "Enter IP address (e.g. 106.192.134.155)", icon: "🌐"
-        });
-      }
-      if (path === "/owner/weather" && method === "GET") {
-        return await handleSearchPage(request, env, url, {
-          active: "owner", ownerOnly: true, type: "owner_weather",
-          title: "WEATHER LOOKUP", subtitle: "Owner-only city weather lookup.",
-          placeholder: "Enter city name (e.g. Delhi)", icon: "🌦️"
+          active: "leakosint", ownerOnly: true, type: "leakosint",
+          title: "LEAKOSINT DATABASE SEARCH (OWNER ONLY)",
+          subtitle: "Search email, phone, name or username across leak databases. Restricted to Owner.",
+          placeholder: "Enter phone / email / name / username",
+          icon: "🔒"
         });
       }
 
