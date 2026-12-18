@@ -9,17 +9,18 @@ const TG_ID_API = "https://osint.invalidayushh.workers.dev/id?key=Rajpoot2.0&q=@
 const TG_NUM_API_1 = "https://rootx-osint.in/?type=leakosint&key=teamkorn&query={}";
 const TG_NUM_API_2 = "https://altaf-api-maker.base44.app/functions/lookup?tool=tgnum&key=Demo&q={}";
 
-// PUBLIC APIs (All logged-in users)
+const PHONE_API_NUM2INFO = "https://num2info.invalidayushh.workers.dev/search/any?q={}";
+const PHONE_API_DEEP = "https://deeposint.felixrdx.xyz/api/developer/Cyb3rB4nn3r/?key=9c8c8ebe8355255bb2c4cd2e002476cf&query={}";
+
 const APIS = {
-  phone:    "https://num2info.invalidayushh.workers.dev/search/any?q={}",
-  truecaller:"https://rack-72au.onrender.com/truecaller?q={}",
-  pakcnic:  "https://rack-72au.onrender.com/pak-cnic?q={}",
-  gst:      "https://rack-gstinfo.vercel.app/all-search?name={}",
-  pincode:  "https://rack-pincodeapi.vercel.app/api?search={}",
-  vehicle:  "https://vehicleinfo-byrack.vercel.app/api?search={}",
-  ifsc:     "https://vercei-kappa.vercel.app/ifsc?code={}",
-  ip:       "https://ip-dwy8.onrender.com/api/rackipapi?ip={}",
-  weather:  "https://rack-weather.vercel.app/api/weather/{}"
+  truecaller: "https://rack-72au.onrender.com/truecaller?q={}",
+  pakcnic:    "https://rack-72au.onrender.com/pak-cnic?q={}",
+  gst:        "https://rack-gstinfo.vercel.app/all-search?name={}",
+  pincode:    "https://rack-pincodeapi.vercel.app/api?search={}",
+  vehicle:    "https://vehicleinfo-byrack.vercel.app/api?search={}",
+  ifsc:       "https://vercei-kappa.vercel.app/ifsc?code={}",
+  ip:         "https://ip-dwy8.onrender.com/api/rackipapi?ip={}",
+  weather:    "https://rack-weather.vercel.app/api/weather/{}"
 };
 
 const APP_NAME = "RAJPUT INFO XXX";
@@ -46,11 +47,9 @@ async function hashPassword(pw) {
   const hashHex = Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, "0")).join("");
   return saltHex + ":" + hashHex;
 }
-
 async function verifyPassword(pw, stored) {
   try {
-    const parts = stored.split(":");
-    const saltHex = parts[0], expected = parts[1];
+    const [saltHex, expected] = stored.split(":");
     const salt = new Uint8Array(saltHex.match(/.{2}/g).map(h => parseInt(h, 16)));
     const enc = new TextEncoder();
     const km = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]);
@@ -59,7 +58,6 @@ async function verifyPassword(pw, stored) {
     return hashHex === expected;
   } catch (e) { return false; }
 }
-
 async function signSession(userId) {
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", enc.encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -67,7 +65,6 @@ async function signSession(userId) {
   const sigHex = Array.from(new Uint8Array(sig)).map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
   return userId + "." + sigHex;
 }
-
 async function verifySession(token) {
   if (!token || !token.includes(".")) return null;
   const [userId, sig] = token.split(".");
@@ -78,7 +75,6 @@ async function verifySession(token) {
   const expectedHex = Array.from(new Uint8Array(expected)).map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
   return sig === expectedHex ? parseInt(userId, 10) : null;
 }
-
 function getCookie(request, name) {
   const header = request.headers.get("Cookie");
   if (!header) return null;
@@ -108,7 +104,6 @@ async function ensureSchema(env) {
     await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')").run();
   } catch (e) {}
 }
-
 async function ensureAdmin(env) {
   const existing = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(ADMIN_USERNAME).first();
   if (!existing) {
@@ -117,7 +112,6 @@ async function ensureAdmin(env) {
       .bind(ADMIN_USERNAME, hash, 999999, "admin").run();
   }
 }
-
 async function fetchJson(url, options = {}) {
   try {
     const opts = { method: options.method || "GET", headers: Object.assign({}, HEADERS, options.headers || {}) };
@@ -134,12 +128,10 @@ const FLAGS = {
   "USA":"🇺🇸","United States":"🇺🇸","Russia":"🇷🇺","Bangladesh":"🇧🇩","Nepal":"🇳🇵",
   "Brazil":"🇧🇷","UK":"🇬🇧","United Kingdom":"🇬🇧","Indonesia":"🇮🇩","Turkey":"🇹🇷"
 };
-
 function cleanAddress(addr) {
   if (!addr) return "";
   return String(addr).split("!").map(x => x.trim()).filter(Boolean).join(", ");
 }
-
 function extractTgId(data) {
   if (typeof data === "number" || typeof data === "string") {
     const s = String(data).trim();
@@ -166,48 +158,85 @@ function extractTgId(data) {
   return null;
 }
 
-function formatNum2Info(data, query) {
-  if (!data || typeof data !== "object" || data.status !== "success") return null;
-  const records = data.data || [];
-  if (!Array.isArray(records) || !records.length) return null;
+// Robust universal phone formatter (num2info + deeposint)
+function formatPhoneUniversal(data, query) {
+  if (!data) return null;
+  const records = [];
 
+  const PHONE_LABELS = {
+    mobile: "📞 Mobile", phone: "📞 Mobile", Phone: "📞 Mobile",
+    alt: "📞 Alt Number", Phone2: "📞 Alt Number", Phone3: "📞 Alt Number", Phone4: "📞 Alt Number",
+    name: "👤 Name", FullName: "👤 Name", fullname: "👤 Name",
+    fname: "👨 Father / Rel", TheNameOfTheFather: "👨 Father / Rel",
+    id: "🪪 Document ID", DocumentNumber: "🪪 Document ID", PassportNumber: "📔 Passport No.",
+    circle: "📡 Circle", Region: "📡 Circle",
+    email: "📧 Email", Email: "📧 Email",
+    address: "🏠 Address", Adres: "🏠 Address", Address: "🏠 Address"
+  };
+  const mapRecord = (rec) => {
+    const fields = [];
+    for (const [k, v] of Object.entries(rec)) {
+      if (v == null || v === "") continue;
+      if (String(v).includes("***")) continue;
+      const lbl = PHONE_LABELS[k];
+      if (!lbl) continue;
+      let val = String(v);
+      if (k === "address" || k === "Adres" || k === "Address") val = cleanAddress(val);
+      if (val) fields.push({ k: lbl, v: val });
+    }
+    return fields;
+  };
+
+  // Case 1: num2info -> data is array of records
+  let arr = null;
+  if (Array.isArray(data)) arr = data;
+  else if (Array.isArray(data.data)) arr = data.data;
+  else if (Array.isArray(data.records)) arr = data.records;
+  else if (Array.isArray(data.results)) arr = data.results;
+
+  if (arr) {
+    for (const rec of arr) {
+      if (!rec || typeof rec !== "object") continue;
+      const fields = mapRecord(rec);
+      if (fields.length) records.push(fields);
+    }
+  }
+
+  // Case 2: deeposint -> data.data is object of sources with records
+  if (!records.length && data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
+    for (const [srcKey, src] of Object.entries(data.data)) {
+      if (!src || typeof src !== "object") continue;
+      if (Array.isArray(src.records)) {
+        for (const rec of src.records) {
+          if (!rec || typeof rec !== "object") continue;
+          const fields = mapRecord(rec);
+          if (fields.length) records.push(fields);
+        }
+      }
+    }
+  }
+
+  // Case 3: direct single record
+  if (!records.length) {
+    const fields = mapRecord(data);
+    if (fields.length) records.push(fields);
+  }
+
+  if (!records.length) return null;
+
+  // Deduplicate records
   const seen = new Set();
   const unique = [];
-  for (const rec of records) {
-    if (!rec || typeof rec !== "object") continue;
-    const item = {};
-    for (const [k, v] of Object.entries(rec)) {
-      if (k === "oid" || v == null || v === "") continue;
-      if (String(v).includes("***")) continue;
-      item[k] = k === "address" ? cleanAddress(v) : String(v);
-    }
-    const key = JSON.stringify(item);
-    if (!seen.has(key)) { seen.add(key); unique.push(item); }
+  for (const fields of records) {
+    const key = JSON.stringify(fields);
+    if (!seen.has(key)) { seen.add(key); unique.push(fields); }
   }
   if (!unique.length) return null;
 
-  const recs = unique.map(item => {
-    const fields = [];
-    const map = [
-      ["mobile", "📞 Mobile"],
-      ["alt", "📞 Alt Number"],
-      ["name", "👤 Name"],
-      ["fname", "👨 Father / Rel"],
-      ["id", "🪪 Document ID"],
-      ["circle", "📡 Circle"],
-      ["email", "📧 Email"],
-      ["address", "🏠 Address"]
-    ];
-    for (const [k, lbl] of map) {
-      if (item[k]) fields.push({ k: lbl, v: item[k] });
-    }
-    return fields;
-  });
-
   return {
-    query, type: "phone", total: recs.length,
-    sources: [{ name: "PHONE NUMBER DATABASE", info: "", records: recs }],
-    summary: recs.length + " unique records found"
+    query, type: "phone", total: unique.length,
+    sources: [{ name: "PHONE NUMBER DATABASE", info: "", records: unique }],
+    summary: unique.length + " unique records found"
   };
 }
 
@@ -235,10 +264,7 @@ function formatLeakosint(data, query) {
     if (recs.length) sources.push({ name: dbName, info: infoLeak, records: recs });
   }
   if (!sources.length) return null;
-  return {
-    query, type: "leakosint", total, sources,
-    summary: total + " records across " + sources.length + " database(s)"
-  };
+  return { query, type: "leakosint", total, sources, summary: total + " records across " + sources.length + " database(s)" };
 }
 
 function formatTg(data, username, tgId, query) {
@@ -281,95 +307,67 @@ function formatTg(data, username, tgId, query) {
   };
 }
 
-// Clean generic formatter for APIs
 function formatGeneric(title, data, query) {
   if (!data || (typeof data === "object" && Object.keys(data).length === 0)) return null;
 
-  // Keys to skip completely (API metadata / provider credits)
   const SKIP_KEYS = new Set([
-    "success", "status", "endpoint", "query", "developer", "credits",
-    "api_name", "key", "notice", "tool", "response_format", "file",
-    "duration_ms", "response_time_ms", "usage_tracked", "used", "limit",
-    "note", "admin", "owner", "api_owner", "creator", "author"
+    "success","status","endpoint","query","developer","credits",
+    "api_name","key","notice","tool","response_format","file",
+    "duration_ms","response_time_ms","usage_tracked","used","limit",
+    "note","admin","owner","api_owner","creator","author"
   ]);
-
-  // Wrapper keys whose children should be flattened directly without prefix
-  const WRAPPER_KEYS = new Set(["data", "result", "response", "rtoData", "fields"]);
-
-  // Provider credit values to skip even if key is different
-  const CREDIT_PATTERNS = ["kihoerack", "YeuIin", "Your_father_786k", "CryptoGatherings"];
+  const WRAPPER_KEYS = new Set(["data","result","response","rtoData","fields"]);
+  const PROVIDER_CREDITS = ["kihoerack","yeuiin","your_father_786k","cryptogatherings"];
 
   const isProviderCredit = (k, v) => {
-    const keyLower = String(k).toLowerCase();
-    const valStr = String(v);
-    if ((keyLower === "owner" || keyLower === "admin" || keyLower === "developer") && valStr.trim().startsWith("@")) {
-      return true;
-    }
-    for (const p of CREDIT_PATTERNS) {
-      if (valStr.includes(p)) return true;
-    }
+    if (typeof v !== "string") return false;
+    const kl = k.toLowerCase();
+    if ((kl === "owner" || kl === "admin" || kl === "developer" || kl === "author" || kl === "creator") && v.trim().startsWith("@")) return true;
+    for (const p of PROVIDER_CREDITS) if (v.toLowerCase().includes(p)) return true;
     return false;
   };
 
-  const prettyKey = (k) => String(k)
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, c => c.toUpperCase());
+  const prettyKey = (k) => String(k).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 
   const flatten = (obj, prefix = "") => {
     const out = [];
     if (obj == null) return out;
-
     if (typeof obj !== "object") {
       if (prefix) out.push({ k: prefix, v: String(obj) });
       return out;
     }
-
     if (Array.isArray(obj)) {
       obj.forEach((item, i) => {
-        const idxLabel = prefix ? `${prefix} [${i + 1}]` : `[${i + 1}]`;
-        if (item && typeof item === "object") {
-          out.push(...flatten(item, idxLabel));
-        } else if (item != null && String(item) !== "") {
-          out.push({ k: idxLabel, v: String(item) });
-        }
+        const idxLabel = prefix ? prefix + " [" + (i + 1) + "]" : "[" + (i + 1) + "]";
+        if (item && typeof item === "object") out.push(...flatten(item, idxLabel));
+        else if (item != null && String(item) !== "" && !String(item).includes("***")) out.push({ k: idxLabel, v: String(item) });
       });
       return out;
     }
-
     for (const [rawKey, rawVal] of Object.entries(obj)) {
       if (rawVal == null || rawVal === "") continue;
       if (Array.isArray(rawVal) && rawVal.length === 0) continue;
+      const kl = rawKey.toLowerCase();
 
-      const keyLower = rawKey.toLowerCase();
-
-      // Skip meta keys at top level
-      if (!prefix && SKIP_KEYS.has(keyLower)) {
-        // But keep "owner" if it's a real name (not starting with @) in vehicle data
-        if (keyLower === "owner" && typeof rawVal === "string" && !rawVal.trim().startsWith("@")) {
-          // allow below
-        } else if (keyLower === "status" && typeof rawVal === "string" && rawVal.length > 1) {
-          // allow string status like "ACTIVE"
+      if (!prefix && SKIP_KEYS.has(kl)) {
+        if (kl === "owner" && typeof rawVal === "string" && !rawVal.trim().startsWith("@")) {
+          // keep real vehicle owner
+        } else if (kl === "status" && typeof rawVal === "string" && rawVal.length > 1) {
+          // keep meaningful status strings
         } else {
           continue;
         }
       }
-
-      // Skip provider credits anywhere
       if (typeof rawVal !== "object" && isProviderCredit(rawKey, rawVal)) continue;
-
-      // Skip masked values with ***
       if (typeof rawVal !== "object" && String(rawVal).includes("***")) continue;
 
-      // Wrapper key: flatten directly without prefix
-      if (WRAPPER_KEYS.has(keyLower) && typeof rawVal === "object") {
+      if (WRAPPER_KEYS.has(kl) && typeof rawVal === "object") {
         const sub = flatten(rawVal, prefix);
         if (sub.length) out.push(...sub);
         continue;
       }
-
       const displayKey = prettyKey(rawKey);
-      const fullKey = prefix ? `${prefix} • ${displayKey}` : displayKey;
-
+      const fullKey = prefix ? prefix + " • " + displayKey : displayKey;
       if (typeof rawVal === "object") {
         const sub = flatten(rawVal, fullKey);
         if (sub.length) out.push(...sub);
@@ -382,11 +380,8 @@ function formatGeneric(title, data, query) {
 
   const fields = flatten(data).filter(f => f.v !== "" && f.v !== "undefined" && f.v !== "null");
   if (!fields.length) return null;
-
   return {
-    query,
-    type: title.toLowerCase().replace(/\s+/g, "_"),
-    total: 1,
+    query, type: title.toLowerCase().replace(/\s+/g, "_"), total: 1,
     sources: [{ name: title, info: "", records: [fields] }],
     summary: title + " result"
   };
@@ -394,7 +389,6 @@ function formatGeneric(title, data, query) {
 
 // ============ SEARCH ROUTER ============
 async function performSearch(stype, query, user) {
-  // Owner only: Leakosint
   if (stype === "leakosint") {
     if (user.role !== "admin") return null;
     const data = await fetchJson(LEAKOSINT_URL, {
@@ -405,13 +399,17 @@ async function performSearch(stype, query, user) {
     return formatLeakosint(data, query);
   }
 
-  // Public - Phone
   if (stype === "phone") {
-    const data = await fetchJson(APIS.phone.replace("{}", encodeURIComponent(query)));
-    return formatNum2Info(data, query);
+    // try num2info first
+    let data = await fetchJson(PHONE_API_NUM2INFO.replace("{}", encodeURIComponent(query)));
+    let res = formatPhoneUniversal(data, query);
+    if (res) return res;
+    // fallback deeposint
+    data = await fetchJson(PHONE_API_DEEP.replace("{}", encodeURIComponent(query)));
+    res = formatPhoneUniversal(data, query);
+    return res;
   }
 
-  // Public - Telegram Username -> ID -> Number
   if (stype === "tg_user") {
     const uname = query.replace(/^@/, "");
     const rId = await fetchJson(TG_ID_API.replace("{}", uname));
@@ -422,61 +420,44 @@ async function performSearch(stype, query, user) {
     return formatTg(rNum, "@" + uname, tgId, query);
   }
 
-  // Public - Telegram ID -> Number
   if (stype === "tg_id") {
     let rNum = await fetchJson(TG_NUM_API_1.replace("{}", query));
     if (!rNum) rNum = await fetchJson(TG_NUM_API_2.replace("{}", query));
     return formatTg(rNum, null, query, query);
   }
 
-  // Public - Truecaller
   if (stype === "truecaller") {
     const data = await fetchJson(APIS.truecaller.replace("{}", encodeURIComponent(query)));
     return formatGeneric("TRUECALLER LOOKUP", data, query);
   }
-
-  // Public - Pak CNIC
   if (stype === "pakcnic") {
     const data = await fetchJson(APIS.pakcnic.replace("{}", encodeURIComponent(query)));
     return formatGeneric("PAK CNIC LOOKUP", data, query);
   }
-
-  // Public - GST
   if (stype === "gst") {
     const data = await fetchJson(APIS.gst.replace("{}", encodeURIComponent(query)));
     return formatGeneric("GST INFO LOOKUP", data, query);
   }
-
-  // Public - Pincode
   if (stype === "pincode") {
     const data = await fetchJson(APIS.pincode.replace("{}", encodeURIComponent(query)));
     return formatGeneric("PINCODE LOOKUP", data, query);
   }
-
-  // Public - Vehicle
   if (stype === "vehicle") {
     const data = await fetchJson(APIS.vehicle.replace("{}", encodeURIComponent(query.toUpperCase())));
     return formatGeneric("VEHICLE INFO LOOKUP", data, query);
   }
-
-  // Public - IFSC
   if (stype === "ifsc") {
     const data = await fetchJson(APIS.ifsc.replace("{}", encodeURIComponent(query.toUpperCase())));
     return formatGeneric("IFSC CODE LOOKUP", data, query);
   }
-
-  // Public - IP
   if (stype === "ip") {
     const data = await fetchJson(APIS.ip.replace("{}", encodeURIComponent(query)));
     return formatGeneric("IP LOOKUP", data, query);
   }
-
-  // Public - Weather
   if (stype === "weather") {
     const data = await fetchJson(APIS.weather.replace("{}", encodeURIComponent(query)));
     return formatGeneric("WEATHER LOOKUP", data, query);
   }
-
   return null;
 }
 
@@ -542,7 +523,6 @@ th{color:#00ff9d}
 .wa-float{position:fixed;right:14px;bottom:14px;z-index:5;padding:11px 15px;border-radius:30px;background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;font-weight:800;text-decoration:none;font-size:12px;box-shadow:0 0 18px rgba(37,211,102,.5)}
 `;
 }
-
 function matrixScript() {
   return `<script>
 (function(){
@@ -570,6 +550,179 @@ function matrixScript() {
 </script>`;
 }
 
+// Shared client-side search + result script
+function clientScript(userId) {
+  return `<script>
+const USER_ID = ${userId};
+let lastData = null, lastTs = "";
+let STORAGE_KEY = "rajput_vip_result_" + USER_ID + "_default";
+
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function setStatus(msg, cls){
+  const el=document.getElementById("statusBox");
+  if(!el) return;
+  if(!msg){el.style.display="none";return;}
+  el.style.display="block";
+  el.className="status "+(cls||"");
+  el.innerText=msg;
+}
+function updateCredits(n){
+  if(n!=null){ const el=document.getElementById("creditsBadge"); if(el) el.innerText="💰 CREDITS: "+n; }
+}
+function buildPlainText(d, ts){
+  let t="========================================\\n";
+  t+="RAJPUT INFO XXX - VIP OSINT REPORT\\n";
+  t+="========================================\\n";
+  t+="QUERY   : "+d.query+"\\n";
+  t+="TYPE    : "+d.type+"\\n";
+  t+="TOTAL   : "+d.total+"\\n";
+  t+="SUMMARY : "+(d.summary||"")+"\\n";
+  t+="TIME    : "+ts+"\\n";
+  t+="========================================\\n\\n";
+  (d.sources||[]).forEach(s=>{
+    t+=">>> SOURCE: "+s.name+"\\n";
+    if(s.info) t+="INFO: "+s.info+"\\n";
+    t+="----------------------------------------\\n";
+    (s.records||[]).forEach((r,i)=>{
+      t+="[ RECORD #"+(i+1)+" ]\\n";
+      r.forEach(f=>{ t+=f.k+": "+f.v+"\\n"; });
+      t+="\\n";
+    });
+    t+="\\n";
+  });
+  t+="Developer: @AnonymouschatbotR\\n";
+  return t;
+}
+function buildResultHtml(d, ts){
+  let h = '<div class="terminal-box">';
+  h += '<div class="terminal-top"><div style="display:flex;align-items:center;gap:8px"><div class="dots"><span></span><span></span><span></span></div><b style="color:#00ff9d;font-size:12px">FULL RESULT OUTPUT</b></div>';
+  h += '<div class="term-actions">';
+  h += '<button class="cyan" onclick="copyRes()">📋 COPY</button>';
+  h += '<button class="purple" onclick="dlTxt()">⬇ TXT</button>';
+  h += '<button class="purple" onclick="dlJson()">⬇ JSON</button>';
+  h += '<button class="danger" onclick="clearRes()">🗑 CLEAR</button>';
+  h += '</div></div>';
+  h += '<div class="terminal-body">';
+  h += '<span class="lbl">╔═══ SCAN SUMMARY ═══╗</span>\\n';
+  h += '<span class="k">QUERY   :</span> <span class="v">'+esc(d.query)+'</span>\\n';
+  h += '<span class="k">TYPE    :</span> <span class="v">'+esc(d.type)+'</span>\\n';
+  h += '<span class="k">TOTAL   :</span> <span class="v">'+esc(d.total)+' records</span>\\n';
+  h += '<span class="k">SUMMARY :</span> <span class="v">'+esc(d.summary||"")+'</span>\\n';
+  h += '<span class="k">TIME    :</span> <span class="v">'+esc(ts)+'</span>\\n';
+  h += '<span class="lbl">╚════════════════════╝</span>\\n\\n';
+  if(!d.sources || !d.sources.length){
+    h += '<span class="warn">No records found.</span>';
+  } else {
+    d.sources.forEach(s=>{
+      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
+      h += '<span class="lbl">📦 SOURCE: '+esc(s.name)+'</span>\\n';
+      if(s.info) h += '<span class="k">ℹ INFO:</span> <span class="v">'+esc(s.info)+'</span>\\n';
+      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
+      (s.records||[]).forEach((r,i)=>{
+        h += '\\n<span class="lbl">▸ RECORD #'+(i+1)+'</span>\\n';
+        r.forEach(f=>{
+          h += '  <span class="k">'+esc(f.k)+':</span> <span class="v">'+esc(f.v)+'</span>\\n';
+        });
+      });
+      h += '\\n';
+    });
+  }
+  h += '<span class="divider">========================================</span>\\n';
+  h += '<span class="lbl">👨‍💻 Developer: @AnonymouschatbotR</span>';
+  h += '</div></div>';
+  return h;
+}
+function renderResult(d, ts){
+  const box=document.getElementById("resultBox");
+  if(!box) return;
+  box.innerHTML=buildResultHtml(d,ts);
+  box.style.display="block";
+}
+function save(d,ts){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({d,ts})); }catch(e){} }
+function load(){
+  try{
+    const raw=localStorage.getItem(STORAGE_KEY); if(!raw) return;
+    const p=JSON.parse(raw); if(p && p.d){ lastData=p.d; lastTs=p.ts||""; renderResult(lastData,lastTs); }
+  }catch(e){}
+}
+function clearRes(){
+  localStorage.removeItem(STORAGE_KEY);
+  lastData=null; lastTs="";
+  const box=document.getElementById("resultBox");
+  if(box){box.style.display="none";box.innerHTML="";}
+  setStatus("");
+}
+async function copyRes(){
+  if(!lastData){alert("No result");return;}
+  const txt=buildPlainText(lastData,lastTs);
+  try{ await navigator.clipboard.writeText(txt); alert("✅ Full result copied!"); }
+  catch(e){ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); alert("✅ Copied!"); }
+}
+function safeName(s){ return String(s).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,50); }
+function dlTxt(){
+  if(!lastData){alert("No result");return;}
+  const blob=new Blob([buildPlainText(lastData,lastTs)],{type:"text/plain;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="rajputinfo_"+safeName(lastData.query)+".txt"; a.click(); URL.revokeObjectURL(a.href);
+}
+function dlJson(){
+  if(!lastData){alert("No result");return;}
+  const blob=new Blob([JSON.stringify({timestamp:lastTs,data:lastData},null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="rajputinfo_"+safeName(lastData.query)+".json"; a.click(); URL.revokeObjectURL(a.href);
+}
+
+function initSearchForm(){
+  const form=document.getElementById("searchForm");
+  if(!form) return;
+  const pageKey = form.dataset.page || form.dataset.type || "default";
+  STORAGE_KEY = "rajput_vip_result_" + USER_ID + "_" + pageKey;
+
+  form.addEventListener("submit", async e=>{
+    e.preventDefault();
+    const q=document.getElementById("query").value.trim();
+    if(!q) return;
+    let type = form.dataset.type || "phone";
+    const sel = document.getElementById("searchType");
+    if(sel && sel.value) type = sel.value;
+    if(type === "auto"){
+      if(q.startsWith("@")) type="tg_user";
+      else if(/^\\d{13}$/.test(q)) type="pakcnic";
+      else if(/^\\d{6}$/.test(q)) type="pincode";
+      else if(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/.test(q)) type="ifsc";
+      else if(/^\\d{1,3}(\\.\\d{1,3}){3}$/.test(q)) type="ip";
+      else if(/^\\d{10,12}$/.test(q)) type="phone";
+      else if(/^\\d{5,10}$/.test(q)) type="tg_id";
+      else type="phone";
+    }
+    setStatus("🔎 Scanning... API may take 10–60 seconds. Please wait...", "");
+    try{
+      const res=await fetch("/api/search",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({query:q,type:type})
+      });
+      const data=await res.json();
+      if(!res.ok){
+        updateCredits(data.remaining_credits);
+        setStatus("❌ "+(data.error||"Search failed")+(data.refunded?" ♻️ Credit refunded.":""), "err");
+        return;
+      }
+      updateCredits(data.remaining_credits);
+      lastData=data.data; lastTs=new Date().toLocaleString();
+      save(lastData,lastTs);
+      renderResult(lastData,lastTs);
+      setStatus("✅ Scan complete! Full result saved in terminal box below.", "ok");
+    }catch(err){
+      setStatus("❌ "+err.message, "err");
+    }
+  });
+  load();
+}
+document.addEventListener("DOMContentLoaded", initSearchForm);
+</script>`;
+}
+
 // ============ LAYOUT ============
 function layout({ title, user, active, content, extraScript = "" }) {
   const isAdmin = user && user.role === "admin";
@@ -586,7 +739,8 @@ function layout({ title, user, active, content, extraScript = "" }) {
       <a href="/phone" class="${active==='phone'?'active':''}">📱 PHONE</a>
       <a href="/tg-username" class="${active==='tg-username'?'active':''}">👤 TG USER</a>
       <a href="/tg-id" class="${active==='tg-id'?'active':''}">🆔 TG ID</a>
-      ${isAdmin ? `<a href="/leakosint" class="${active==='leakosint'?'active':''}">🔍 LEAK (OWNER)</a><a href="/admin" class="${active==='admin'?'active':''}">⚙️ ADMIN</a>` : ""}
+      ${isAdmin ? `<a href="/leakosint" class="${active==='leakosint'?'active':''}">🔍 LEAK (OWNER)</a>` : ""}
+      ${isAdmin ? `<a href="/admin" class="${active==='admin'?'active':''}">⚙️ ADMIN</a>` : ""}
       <a class="wa" href="https://wa.me/14314527932?text=DARKNESS" target="_blank">📞 CONTACT OWNER</a>
       <a class="logout" href="/logout">⏻ LOGOUT</a>
     </div>
@@ -596,6 +750,7 @@ function layout({ title, user, active, content, extraScript = "" }) {
 </div>
 <a class="wa-float" href="https://wa.me/14314527932?text=DARKNESS" target="_blank">📞 DARKNESS</a>
 ${matrixScript()}
+${clientScript(user ? user.id : 0)}
 ${extraScript}
 </body></html>`;
 }
@@ -642,6 +797,21 @@ function dashboardPage({ user, logs, maintenance }) {
   const maintWarn = maintenance === "1" && !isAdmin
     ? `<div class="status err">🔧 SYSTEM UNDER MAINTENANCE — Try again later.</div>` : "";
 
+  const options = [
+    ["phone","📱 Phone Number"],
+    ["tg_user","👤 Telegram Username"],
+    ["tg_id","🆔 Telegram User ID"],
+    ["truecaller","📞 Truecaller"],
+    ["pakcnic","🇵🇰 Pak CNIC"],
+    ["gst","🧾 GST Info"],
+    ["pincode","📍 Pincode"],
+    ["vehicle","🚗 Vehicle Info"],
+    ["ifsc","🏦 IFSC Code"],
+    ["ip","🌐 IP Lookup"],
+    ["weather","🌦️ Weather"]
+  ];
+  if (isAdmin) options.push(["leakosint","🔒 Leakosint (Owner)"]);
+
   const content = `
     ${maintWarn}
     <div class="panel">
@@ -654,61 +824,34 @@ function dashboardPage({ user, logs, maintenance }) {
     </div>
 
     <div class="panel">
+      <h2>🔍 QUICK SEARCH</h2>
+      <form id="searchForm" data-type="auto" data-page="dashboard" style="display:flex;gap:8px;flex-wrap:wrap">
+        <select id="searchType" style="min-width:180px">
+          ${options.map(([v,l]) => `<option value="${v}">${l}</option>`).join("")}
+        </select>
+        <input id="query" placeholder="Enter phone number, username, email, vehicle no, etc." required style="flex:1;min-width:220px">
+        <button type="submit">[ RUN SCAN ]</button>
+      </form>
+    </div>
+    <div id="statusBox" class="status" style="display:none"></div>
+    <div id="resultBox" style="display:none"></div>
+
+    <div class="panel">
       <h2>🚀 ALL SEARCH MODULES</h2>
       <div class="grid-menu">
-        <a class="menu-card" href="/phone">
-          <div class="ic">📱</div><h3>PHONE NUMBER SEARCH</h3>
-          <p>Indian phone number full details (name, address, docs, circle).</p>
-        </a>
-        <a class="menu-card" href="/tg-username">
-          <div class="ic">👤</div><h3>TELEGRAM USERNAME → NUMBER</h3>
-          <p>Resolve username to ID, then fetch linked phone number.</p>
-        </a>
-        <a class="menu-card" href="/tg-id">
-          <div class="ic">🆔</div><h3>TELEGRAM USER ID → NUMBER</h3>
-          <p>Direct Telegram User ID lookup for linked phone number.</p>
-        </a>
-        <a class="menu-card" href="/truecaller">
-          <div class="ic">📞</div><h3>TRUECALLER LOOKUP</h3>
-          <p>Get caller info by phone number.</p>
-        </a>
-        <a class="menu-card" href="/pakcnic">
-          <div class="ic">🇵🇰</div><h3>PAK CNIC LOOKUP</h3>
-          <p>Pakistan CNIC details lookup.</p>
-        </a>
-        <a class="menu-card" href="/gst">
-          <div class="ic">🧾</div><h3>GST INFO LOOKUP</h3>
-          <p>Search GST details by business name.</p>
-        </a>
-        <a class="menu-card" href="/pincode">
-          <div class="ic">📍</div><h3>PINCODE LOOKUP</h3>
-          <p>India pincode details.</p>
-        </a>
-        <a class="menu-card" href="/vehicle">
-          <div class="ic">🚗</div><h3>VEHICLE INFO</h3>
-          <p>RTO vehicle details lookup.</p>
-        </a>
-        <a class="menu-card" href="/ifsc">
-          <div class="ic">🏦</div><h3>IFSC CODE LOOKUP</h3>
-          <p>Bank IFSC details lookup.</p>
-        </a>
-        <a class="menu-card" href="/ip">
-          <div class="ic">🌐</div><h3>IP LOOKUP</h3>
-          <p>IP address details lookup.</p>
-        </a>
-        <a class="menu-card" href="/weather">
-          <div class="ic">🌦️</div><h3>WEATHER LOOKUP</h3>
-          <p>City weather info lookup.</p>
-        </a>
-        ${isAdmin ? `
-        <a class="menu-card owner" href="/leakosint">
-          <div class="ic">🔒</div><h3>LEAKOSINT (OWNER ONLY)</h3>
-          <p>Premium leak database search — restricted to Owner.</p>
-        </a>
-        <a class="menu-card owner" href="/admin">
-          <div class="ic">⚙️</div><h3>ADMIN CONTROL PANEL</h3>
-          <p>Create users, manage credits, block/unblock, maintenance.</p>
-        </a>` : ""}
+        <a class="menu-card" href="/phone"><div class="ic">📱</div><h3>PHONE NUMBER SEARCH</h3><p>Indian phone number full details.</p></a>
+        <a class="menu-card" href="/tg-username"><div class="ic">👤</div><h3>TELEGRAM USERNAME → NUMBER</h3><p>Resolve username to ID, then number.</p></a>
+        <a class="menu-card" href="/tg-id"><div class="ic">🆔</div><h3>TELEGRAM USER ID → NUMBER</h3><p>Direct ID to number lookup.</p></a>
+        <a class="menu-card" href="/truecaller"><div class="ic">📞</div><h3>TRUECALLER LOOKUP</h3><p>Caller info by phone number.</p></a>
+        <a class="menu-card" href="/pakcnic"><div class="ic">🇵🇰</div><h3>PAK CNIC LOOKUP</h3><p>Pakistan CNIC details.</p></a>
+        <a class="menu-card" href="/gst"><div class="ic">🧾</div><h3>GST INFO LOOKUP</h3><p>GST by business name.</p></a>
+        <a class="menu-card" href="/pincode"><div class="ic">📍</div><h3>PINCODE LOOKUP</h3><p>India pincode details.</p></a>
+        <a class="menu-card" href="/vehicle"><div class="ic">🚗</div><h3>VEHICLE INFO</h3><p>RTO vehicle details.</p></a>
+        <a class="menu-card" href="/ifsc"><div class="ic">🏦</div><h3>IFSC CODE LOOKUP</h3><p>Bank IFSC details.</p></a>
+        <a class="menu-card" href="/ip"><div class="ic">🌐</div><h3>IP LOOKUP</h3><p>IP address details.</p></a>
+        <a class="menu-card" href="/weather"><div class="ic">🌦️</div><h3>WEATHER LOOKUP</h3><p>City weather info.</p></a>
+        ${isAdmin ? `<a class="menu-card owner" href="/leakosint"><div class="ic">🔒</div><h3>LEAKOSINT (OWNER ONLY)</h3><p>Premium leak database.</p></a>` : ""}
+        ${isAdmin ? `<a class="menu-card owner" href="/admin"><div class="ic">⚙️</div><h3>ADMIN CONTROL PANEL</h3><p>Users, credits, maintenance.</p></a>` : ""}
       </div>
     </div>
 
@@ -722,12 +865,11 @@ function dashboardPage({ user, logs, maintenance }) {
 
 // ============ SEARCH PAGE ============
 function searchPage({ user, active, type, title, subtitle, placeholder, icon }) {
-  const storageKey = "rajput_vip_result_" + user.id;
   const content = `
     <div class="panel">
       <h2>${icon} ${title}</h2>
       <p style="font-size:12px;color:#8ecfb2;margin-bottom:12px">${subtitle}</p>
-      <form id="searchForm" style="display:flex;gap:8px;flex-wrap:wrap">
+      <form id="searchForm" data-type="${type}" data-page="${type}" style="display:flex;gap:8px;flex-wrap:wrap">
         <input id="query" placeholder="${esc(placeholder)}" required style="flex:1;min-width:220px">
         <button type="submit">[ RUN SCAN ]</button>
       </form>
@@ -735,158 +877,7 @@ function searchPage({ user, active, type, title, subtitle, placeholder, icon }) 
     <div id="statusBox" class="status" style="display:none"></div>
     <div id="resultBox" style="display:none"></div>
   `;
-
-  const script = `<script>
-const CURRENT_TYPE = "${type}";
-const USER_ID = ${user.id};
-const STORAGE_KEY = "${storageKey}";
-let lastData = null, lastTs = "";
-
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function setStatus(msg, cls){
-  const el=document.getElementById("statusBox");
-  if(!msg){el.style.display="none";return;}
-  el.style.display="block";
-  el.className="status "+(cls||"");
-  el.innerText=msg;
-}
-function updateCredits(n){ if(n!=null){ const el=document.getElementById("creditsBadge"); if(el) el.innerText="💰 CREDITS: "+n; } }
-
-function buildPlainText(d, ts){
-  let t="========================================\\n";
-  t+="RAJPUT INFO XXX - VIP OSINT REPORT\\n";
-  t+="========================================\\n";
-  t+="QUERY   : "+d.query+"\\n";
-  t+="TYPE    : "+d.type+"\\n";
-  t+="TOTAL   : "+d.total+"\\n";
-  t+="SUMMARY : "+(d.summary||"")+"\\n";
-  t+="TIME    : "+ts+"\\n";
-  t+="========================================\\n\\n";
-  (d.sources||[]).forEach(s=>{
-    t+=">>> SOURCE: "+s.name+"\\n";
-    if(s.info) t+="INFO: "+s.info+"\\n";
-    t+="----------------------------------------\\n";
-    (s.records||[]).forEach((r,i)=>{
-      t+="[ RECORD #"+(i+1)+" ]\\n";
-      r.forEach(f=>{ t+=f.k+": "+f.v+"\\n"; });
-      t+="\\n";
-    });
-    t+="\\n";
-  });
-  t+="Developer: @AnonymouschatbotR\\n";
-  return t;
-}
-
-function buildResultHtml(d, ts){
-  let h = '<div class="terminal-box">';
-  h += '<div class="terminal-top"><div style="display:flex;align-items:center;gap:8px"><div class="dots"><span></span><span></span><span></span></div><b style="color:#00ff9d;font-size:12px">FULL RESULT OUTPUT</b></div>';
-  h += '<div class="term-actions">';
-  h += '<button class="cyan" onclick="copyRes()">📋 COPY</button>';
-  h += '<button class="purple" onclick="dlTxt()">⬇ TXT</button>';
-  h += '<button class="purple" onclick="dlJson()">⬇ JSON</button>';
-  h += '<button class="danger" onclick="clearRes()">🗑 CLEAR</button>';
-  h += '</div></div>';
-  h += '<div class="terminal-body">';
-  h += '<span class="lbl">╔═══ SCAN SUMMARY ═══╗</span>\\n';
-  h += '<span class="k">QUERY   :</span> <span class="v">'+esc(d.query)+'</span>\\n';
-  h += '<span class="k">TYPE    :</span> <span class="v">'+esc(d.type)+'</span>\\n';
-  h += '<span class="k">TOTAL   :</span> <span class="v">'+esc(d.total)+' records</span>\\n';
-  h += '<span class="k">SUMMARY :</span> <span class="v">'+esc(d.summary||"")+'</span>\\n';
-  h += '<span class="k">TIME    :</span> <span class="v">'+esc(ts)+'</span>\\n';
-  h += '<span class="lbl">╚════════════════════╝</span>\\n\\n';
-
-  if(!d.sources || !d.sources.length){
-    h += '<span class="warn">No records found.</span>';
-  } else {
-    d.sources.forEach(s=>{
-      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
-      h += '<span class="lbl">📦 SOURCE: '+esc(s.name)+'</span>\\n';
-      if(s.info) h += '<span class="k">ℹ INFO:</span> <span class="v">'+esc(s.info)+'</span>\\n';
-      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
-      (s.records||[]).forEach((r,i)=>{
-        h += '\\n<span class="lbl">▸ RECORD #'+(i+1)+'</span>\\n';
-        r.forEach(f=>{
-          h += '  <span class="k">'+esc(f.k)+':</span> <span class="v">'+esc(f.v)+'</span>\\n';
-        });
-      });
-      h += '\\n';
-    });
-  }
-  h += '<span class="divider">========================================</span>\\n';
-  h += '<span class="lbl">👨‍💻 Developer: @AnonymouschatbotR</span>';
-  h += '</div></div>';
-  return h;
-}
-
-function renderResult(d, ts){
-  const box=document.getElementById("resultBox");
-  box.innerHTML=buildResultHtml(d,ts);
-  box.style.display="block";
-}
-function save(d,ts){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({d,ts})); }catch(e){} }
-function load(){
-  try{
-    const raw=localStorage.getItem(STORAGE_KEY); if(!raw) return;
-    const p=JSON.parse(raw); if(p && p.d){ lastData=p.d; lastTs=p.ts||""; renderResult(lastData,lastTs); }
-  }catch(e){}
-}
-function clearRes(){
-  localStorage.removeItem(STORAGE_KEY);
-  lastData=null; lastTs="";
-  document.getElementById("resultBox").style.display="none";
-  document.getElementById("resultBox").innerHTML="";
-  setStatus("");
-}
-async function copyRes(){
-  if(!lastData){alert("No result");return;}
-  const txt=buildPlainText(lastData,lastTs);
-  try{ await navigator.clipboard.writeText(txt); alert("✅ Full result copied!"); }
-  catch(e){ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); alert("✅ Copied!"); }
-}
-function safeName(s){ return String(s).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,50); }
-function dlTxt(){
-  if(!lastData){alert("No result");return;}
-  const blob=new Blob([buildPlainText(lastData,lastTs)],{type:"text/plain;charset=utf-8"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-  a.download="rajputinfo_"+safeName(lastData.query)+".txt"; a.click(); URL.revokeObjectURL(a.href);
-}
-function dlJson(){
-  if(!lastData){alert("No result");return;}
-  const blob=new Blob([JSON.stringify({timestamp:lastTs,data:lastData},null,2)],{type:"application/json"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-  a.download="rajputinfo_"+safeName(lastData.query)+".json"; a.click(); URL.revokeObjectURL(a.href);
-}
-
-document.getElementById("searchForm").addEventListener("submit", async e=>{
-  e.preventDefault();
-  const q=document.getElementById("query").value.trim();
-  if(!q) return;
-  setStatus("🔎 Scanning... API may take 10–60 seconds. Please wait...", "");
-  try{
-    const res=await fetch("/api/search",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({query:q,type:CURRENT_TYPE})
-    });
-    const data=await res.json();
-    if(!res.ok){
-      updateCredits(data.remaining_credits);
-      setStatus("❌ "+(data.error||"Search failed")+(data.refunded?" ♻️ Credit refunded.":""), "err");
-      return;
-    }
-    updateCredits(data.remaining_credits);
-    lastData=data.data; lastTs=new Date().toLocaleString();
-    save(lastData,lastTs);
-    renderResult(lastData,lastTs);
-    setStatus("✅ Scan complete! Full result saved in terminal box below.", "ok");
-  }catch(err){
-    setStatus("❌ "+err.message, "err");
-  }
-});
-load();
-</script>`;
-
-  return layout({ title, user, active, content, extraScript: script });
+  return layout({ title, user, active, content });
 }
 
 // ============ ADMIN PAGE ============
@@ -895,7 +886,6 @@ function adminPage({ user, users, logs, maintenance, msg }) {
     <td>#${u.id}</td><td>${esc(u.username)}</td><td>${u.credits}</td><td>${esc(u.role)}</td>
     <td>${u.is_blocked ? "🚫 BLOCKED" : "✅ ACTIVE"}</td>
   </tr>`).join("");
-
   const logRows = logs.map(l => `<tr>
     <td>${esc(l.username || "N/A")}</td><td>${esc(l.search_type)}</td><td>${esc(l.query)}</td>
     <td>${esc(l.result_summary)}</td><td>${esc(l.created_at)}</td>
@@ -925,7 +915,6 @@ function adminPage({ user, users, logs, maintenance, msg }) {
         <button type="submit" class="danger">🚫 BLOCK / UNBLOCK</button>
       </form>
     </div>
-
     <div class="panel">
       <h2>👥 USERS (${users.length})</h2>
       <div style="overflow-x:auto"><table>
@@ -933,7 +922,6 @@ function adminPage({ user, users, logs, maintenance, msg }) {
         ${userRows}
       </table></div>
     </div>
-
     <div class="panel">
       <h2>🕘 RECENT SEARCHES (50)</h2>
       <div style="overflow-x:auto"><table>
@@ -971,7 +959,6 @@ async function handleLoginGet(request, env, url) {
   if (await verifySession(sid)) return Response.redirect(new URL("/dashboard", url), 302);
   return new Response(loginHtml(url.searchParams.get("error")), { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
-
 async function handleLoginPost(request, env, url) {
   await ensureSchema(env);
   await ensureAdmin(env);
@@ -986,7 +973,6 @@ async function handleLoginPost(request, env, url) {
   const token = await signSession(user.id);
   return new Response(null, { status: 302, headers: { Location: "/dashboard", "Set-Cookie": setSessionCookie(token) } });
 }
-
 async function handleDashboard(request, env, url) {
   const user = await getAuthUser(request, env);
   if (!user) return Response.redirect(new URL("/login", url), 302);
@@ -996,7 +982,6 @@ async function handleDashboard(request, env, url) {
   const html = dashboardPage({ user, logs: logsRes.results || [], maintenance });
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
-
 async function handleSearchPage(request, env, url, config) {
   const user = await getAuthUser(request, env);
   if (!user) return Response.redirect(new URL("/login", url), 302);
@@ -1011,17 +996,12 @@ async function handleSearchPage(request, env, url, config) {
     return new Response(layout({ title: "Access Denied", user, active: "dashboard", content }), { status: 403, headers: { "Content-Type": "text/html; charset=utf-8" } });
   }
   const html = searchPage({
-    user,
-    active: config.active,
-    type: config.type,
-    title: config.title,
-    subtitle: config.subtitle,
-    placeholder: config.placeholder,
-    icon: config.icon
+    user, active: config.active, type: config.type,
+    title: config.title, subtitle: config.subtitle,
+    placeholder: config.placeholder, icon: config.icon
   });
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
-
 async function handleAdminPage(request, env, url) {
   const user = await getAuthUser(request, env);
   if (!user) return Response.redirect(new URL("/login", url), 302);
@@ -1034,36 +1014,25 @@ async function handleAdminPage(request, env, url) {
   const html = adminPage({ user, users: usersRes.results || [], logs: logsRes.results || [], maintenance, msg });
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 }
-
 async function handleSearchApi(request, env) {
   const jh = { "Content-Type": "application/json" };
   const user = await getAuthUser(request, env);
   if (!user) return new Response(JSON.stringify({ error: "Not logged in" }), { status: 401, headers: jh });
-
   let body;
   try { body = await request.json(); } catch (e) { return new Response(JSON.stringify({ error: "Invalid JSON" }), { status: 400, headers: jh }); }
-
   let stype = String(body.type || "phone").trim();
   const query = String(body.query || "").trim();
-
   const allTypes = ["phone","tg_user","tg_id","truecaller","pakcnic","gst","pincode","vehicle","ifsc","ip","weather","leakosint"];
-
   if (!allTypes.includes(stype)) return new Response(JSON.stringify({ error: "Invalid search type" }), { status: 400, headers: jh });
   if (query.length < 2) return new Response(JSON.stringify({ error: "Query too short" }), { status: 400, headers: jh });
   if (stype === "tg_id" && !/^\d+$/.test(query)) return new Response(JSON.stringify({ error: "Telegram ID must be numeric" }), { status: 400, headers: jh });
-
-  if (stype === "leakosint" && user.role !== "admin") {
-    return new Response(JSON.stringify({ error: "Leakosint is Owner-only. Access denied." }), { status: 403, headers: jh });
-  }
-
+  if (stype === "leakosint" && user.role !== "admin") return new Response(JSON.stringify({ error: "Leakosint is Owner-only. Access denied." }), { status: 403, headers: jh });
   if (user.is_blocked) return new Response(JSON.stringify({ error: "Account blocked" }), { status: 403, headers: jh });
   const mRes = await env.DB.prepare("SELECT value FROM settings WHERE key = 'maintenance'").first();
   if ((mRes && mRes.value === "1") && user.role !== "admin") return new Response(JSON.stringify({ error: "Maintenance ON" }), { status: 503, headers: jh });
-
   if (user.credits <= 0) return new Response(JSON.stringify({ error: "No credits left. Contact admin.", remaining_credits: 0 }), { status: 402, headers: jh });
   const newCredits = user.credits - 1;
   await env.DB.prepare("UPDATE users SET credits = ? WHERE id = ?").bind(newCredits, user.id).run();
-
   try {
     const result = await performSearch(stype, query, user);
     if (!result) {
@@ -1080,13 +1049,11 @@ async function handleSearchApi(request, env) {
     return new Response(JSON.stringify({ error: e.message, refunded: true, remaining_credits: upd ? upd.credits : 0 }), { status: 500, headers: jh });
   }
 }
-
 async function requireAdmin(request, env) {
   const user = await getAuthUser(request, env);
   if (!user || user.role !== "admin") return null;
   return user;
 }
-
 async function handleAdminCreateUser(request, env, url) {
   const admin = await requireAdmin(request, env);
   if (!admin) return new Response("Access denied", { status: 403 });
@@ -1103,7 +1070,6 @@ async function handleAdminCreateUser(request, env, url) {
     return Response.redirect(new URL("/admin?msg=Username+already+exists", url), 302);
   }
 }
-
 async function handleAdminAddCredits(request, env, url) {
   const admin = await requireAdmin(request, env);
   if (!admin) return new Response("Access denied", { status: 403 });
@@ -1113,7 +1079,6 @@ async function handleAdminAddCredits(request, env, url) {
   await env.DB.prepare("UPDATE users SET credits = credits + ? WHERE id = ?").bind(amount, userId).run();
   return Response.redirect(new URL("/admin?msg=Added+"+amount+"+credits+to+user+"+userId, url), 302);
 }
-
 async function handleAdminToggleBlock(request, env, url) {
   const admin = await requireAdmin(request, env);
   if (!admin) return new Response("Access denied", { status: 403 });
@@ -1127,7 +1092,6 @@ async function handleAdminToggleBlock(request, env, url) {
   }
   return Response.redirect(new URL("/admin?msg=User+not+found", url), 302);
 }
-
 async function handleAdminToggleMaintenance(request, env, url) {
   const admin = await requireAdmin(request, env);
   if (!admin) return new Response("Access denied", { status: 403 });
@@ -1143,7 +1107,6 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method;
-
     try {
       if (path === "/" && method === "GET") return Response.redirect(new URL("/dashboard", url), 302);
       if (path === "/login" && method === "GET") return await handleLoginGet(request, env, url);
@@ -1151,7 +1114,6 @@ export default {
       if (path === "/logout") return new Response(null, { status: 302, headers: { Location: "/login", "Set-Cookie": clearSessionCookie() } });
       if (path === "/dashboard" && method === "GET") return await handleDashboard(request, env, url);
 
-      // PUBLIC SEARCH PAGES
       if (path === "/phone" && method === "GET") {
         return await handleSearchPage(request, env, url, {
           active: "phone", type: "phone",
@@ -1175,7 +1137,7 @@ export default {
           active: "tg-id", type: "tg_id",
           title: "TELEGRAM USER ID → NUMBER",
           subtitle: "Direct Telegram User ID lookup for linked phone number.",
-          placeholder: "Enter Telegram User ID (e.g. 8051598131)",
+          placeholder: "Enter Telegram User ID",
           icon: "🆔"
         });
       }
@@ -1184,7 +1146,7 @@ export default {
           active: "truecaller", type: "truecaller",
           title: "TRUECALLER LOOKUP",
           subtitle: "Get caller info by phone number.",
-          placeholder: "Enter phone number (e.g. 9876543210)",
+          placeholder: "Enter phone number",
           icon: "📞"
         });
       }
@@ -1252,12 +1214,11 @@ export default {
         });
       }
 
-      // OWNER ONLY PAGE: Leakosint
       if (path === "/leakosint" && method === "GET") {
         return await handleSearchPage(request, env, url, {
           active: "leakosint", ownerOnly: true, type: "leakosint",
           title: "LEAKOSINT DATABASE SEARCH (OWNER ONLY)",
-          subtitle: "Search email, phone, name or username across leak databases. Restricted to Owner.",
+          subtitle: "Search across leak databases. Restricted to Owner.",
           placeholder: "Enter phone / email / name / username",
           icon: "🔒"
         });
