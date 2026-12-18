@@ -1,6 +1,6 @@
 // =====================================
-// RAJPUT INFO - PREMIUM OSINT PORTAL
-// Fixed: creditsBadge null check + safe UI
+// RAJPUT INFO - MAGIC 3D / 8D PORTAL
+// Cloudflare Worker + D1
 // =====================================
 
 const LEAKOSINT_URL = "https://leakosintapi.com/";
@@ -26,9 +26,12 @@ const APIS = {
 };
 
 const APP_NAME = "RAJPUT INFO";
-const APP_TAG = "PREMIUM OSINT PORTAL";
+const APP_TAG = "MAGIC OSINT PORTAL";
 const OWNER = "@AnonymouschatbotR";
-const WHATSAPP_URL = "https://wa.me/14314527932?text=DARKNESS";
+const WA_BASE = "https://wa.me/14314527932?text=";
+const WHATSAPP_URL = WA_BASE + "DARKNESS";
+function waLink(msg) { return WA_BASE + encodeURIComponent(msg); }
+
 const ADMIN_USERNAME = "moridipak";
 const ADMIN_PASSWORD = "moridipak123";
 const SECRET = "rajput-infoxxx-premium-secret-2026";
@@ -41,18 +44,18 @@ const HEADERS = {
 };
 
 const TOOLS = [
-  { id: "phone",      name: "Phone Lookup",      icon: "📱", desc: "Find Phone Details",        ph: "Enter 10-digit Phone Number",       badge: "HOT",   ownerOnly: false },
-  { id: "tg_user",    name: "TG Username",       icon: "✈️", desc: "Username → ID → Number",    ph: "Enter @username",                   badge: "",      ownerOnly: false },
-  { id: "tg_id",      name: "TG ID Lookup",      icon: "🆔", desc: "Search Telegram ID",        ph: "Enter Telegram User ID",            badge: "",      ownerOnly: false },
-  { id: "truecaller", name: "Truecaller",        icon: "📞", desc: "Caller Intelligence",       ph: "Enter Phone Number",                badge: "VIP",   ownerOnly: false },
-  { id: "vehicle",    name: "Vehicle Info",      icon: "🚗", desc: "Get Vehicle Info",          ph: "Enter Vehicle No (e.g. RJ14CV0002)", badge: "",      ownerOnly: false },
-  { id: "ifsc",       name: "IFSC Lookup",       icon: "🏦", desc: "Bank IFSC Details",         ph: "Enter IFSC Code (e.g. SBIN0001234)", badge: "",     ownerOnly: false },
-  { id: "pakcnic",    name: "Pak CNIC",          icon: "🇵🇰", desc: "Pakistan CNIC Details",    ph: "Enter 13-digit CNIC",               badge: "",      ownerOnly: false },
-  { id: "pincode",    name: "Pincode Search",    icon: "📍", desc: "Search by Pincode",         ph: "Enter 6-digit Pincode",             badge: "",      ownerOnly: false },
-  { id: "gst",        name: "GST Info",          icon: "🧾", desc: "GST Business Search",       ph: "Enter Business Name",               badge: "",      ownerOnly: false },
-  { id: "ip",         name: "IP Lookup",         icon: "🌐", desc: "IP Address Details",        ph: "Enter IP Address",                  badge: "",      ownerOnly: false },
-  { id: "weather",    name: "Weather",           icon: "🌦️", desc: "City Weather Info",         ph: "Enter City Name",                   badge: "",      ownerOnly: false },
-  { id: "leakosint",  name: "Leakosint VIP",     icon: "🔒", desc: "Owner Only Leak Search",    ph: "Enter Email / Phone / Name",        badge: "OWNER", ownerOnly: true  }
+  { id: "phone",      name: "Phone Lookup",   icon: "📱", desc: "Find Phone Details",     ph: "Enter 10-digit Phone Number",       badge: "HOT",   ownerOnly: false },
+  { id: "tg_user",    name: "TG Username",    icon: "✈️", desc: "Username → ID → Number", ph: "Enter @username",                   badge: "",      ownerOnly: false },
+  { id: "tg_id",      name: "TG ID Lookup",   icon: "🆔", desc: "Search Telegram ID",     ph: "Enter Telegram User ID",            badge: "",      ownerOnly: false },
+  { id: "truecaller", name: "Truecaller",     icon: "📞", desc: "Caller Intelligence",    ph: "Enter Phone Number",                badge: "VIP",   ownerOnly: false },
+  { id: "vehicle",    name: "Vehicle Info",   icon: "🚗", desc: "Get Vehicle Info",       ph: "Enter Vehicle No (e.g. RJ14CV0002)", badge: "",      ownerOnly: false },
+  { id: "ifsc",       name: "IFSC Lookup",    icon: "🏦", desc: "Bank IFSC Details",      ph: "Enter IFSC Code (e.g. SBIN0001234)", badge: "",     ownerOnly: false },
+  { id: "pakcnic",    name: "Pak CNIC",       icon: "🇵🇰", desc: "Pakistan CNIC Details", ph: "Enter 13-digit CNIC",               badge: "",      ownerOnly: false },
+  { id: "pincode",    name: "Pincode Search", icon: "📍", desc: "Search by Pincode",      ph: "Enter 6-digit Pincode",             badge: "",      ownerOnly: false },
+  { id: "gst",        name: "GST Info",       icon: "🧾", desc: "GST Business Search",    ph: "Enter Business Name",               badge: "",      ownerOnly: false },
+  { id: "ip",         name: "IP Lookup",      icon: "🌐", desc: "IP Address Details",     ph: "Enter IP Address",                  badge: "",      ownerOnly: false },
+  { id: "weather",    name: "Weather",        icon: "🌦️", desc: "City Weather Info",      ph: "Enter City Name",                   badge: "",      ownerOnly: false },
+  { id: "leakosint",  name: "Leakosint VIP",  icon: "🔒", desc: "Owner Only Leak Search", ph: "Enter Email / Phone / Name",        badge: "OWNER", ownerOnly: true  }
 ];
 
 // ============ CRYPTO ============
@@ -236,7 +239,6 @@ function makeResult(query, type, title, records, summary) {
   };
 }
 
-// Phone formatter
 function formatPhoneUniversal(data, query) {
   if (!data) return null;
   const records = [];
@@ -274,7 +276,6 @@ function formatPhoneUniversal(data, query) {
   return uniq.length ? makeResult(query, "phone", "PHONE NUMBER DATABASE", uniq, uniq.length + " unique records found") : null;
 }
 
-// TG formatter
 function formatTg(data, username, tgId, query) {
   if (!data) return null;
   const fields = [];
@@ -303,7 +304,6 @@ function formatTg(data, username, tgId, query) {
   return r;
 }
 
-// Leakosint formatter
 function formatLeakosint(data, query) {
   if (!data || typeof data !== "object") return null;
   if ("Error code" in data) return null;
@@ -333,7 +333,6 @@ function formatLeakosint(data, query) {
   return makeResult(query, "leakosint", "LEAKOSINT DATABASE", records, total + " record(s) found");
 }
 
-// Dedicated parsers
 function formatGst(data, query) {
   if (!data || !data.results) return null;
   const records = [];
@@ -542,94 +541,197 @@ async function performSearch(stype, query, user) {
   return { result: null, error: "Unknown tool" };
 }
 
-// ============ CSS ============
+// ============ MAGIC 3D CSS ============
 function commonCss() {
   return `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 *{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 :root{
-  --bg:#070709; --bg2:#0e0e12; --card:#131318; --card2:#191920;
+  --bg:#060608; --card:#121218; --card2:#181821;
   --gold1:#f9e498; --gold2:#e5b842; --gold3:#b8860b;
   --gold-grad:linear-gradient(135deg,#f9e498 0%,#e5b842 45%,#b8860b 100%);
-  --border:rgba(229,184,66,0.28); --border-hi:rgba(249,228,152,0.65);
+  --border:rgba(229,184,66,0.28); --border-hi:rgba(249,228,152,0.7);
   --txt:#f3f3f5; --muted:#9b9ba6; --green:#22c55e; --red:#ef4444;
 }
 html,body{min-height:100vh;background:var(--bg);color:var(--txt);overflow-x:hidden}
-body{
-  background-image:radial-gradient(circle at 50% -10%, rgba(229,184,66,0.16), transparent 45%),
-    radial-gradient(circle at 85% 20%, rgba(229,184,66,0.07), transparent 35%),
-    linear-gradient(180deg,#070709 0%,#0c0c10 55%,#070709 100%);
-  background-attachment:fixed; padding-bottom:76px;
-}
-.gold-text{background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
-.app-shell{max-width:480px;margin:0 auto;min-height:100vh;position:relative;padding:0 14px 90px}
+body{padding-bottom:80px;position:relative}
+/* MAGIC BACKGROUND LAYERS */
+.bg-aura{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bg-aura::before,.bg-aura::after{content:"";position:absolute;width:70vmax;height:70vmax;border-radius:50%;filter:blur(90px);opacity:.35;mix-blend-mode:screen}
+.bg-aura::before{background:radial-gradient(circle,#e5b842 0%,transparent 65%);top:-25vmax;left:-20vmax;animation:orbFloat 14s ease-in-out infinite alternate}
+.bg-aura::after{background:radial-gradient(circle,#7c3aed 0%,transparent 65%);bottom:-25vmax;right:-20vmax;animation:orbFloat 18s ease-in-out infinite alternate-reverse}
+.bg-grid{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.28;perspective:620px;overflow:hidden}
+.bg-grid::before{content:"";position:absolute;left:-50%;right:-50%;bottom:-15%;height:78%;
+  background-image:linear-gradient(rgba(229,184,66,.4) 1px,transparent 1px),linear-gradient(90deg,rgba(229,184,66,.4) 1px,transparent 1px);
+  background-size:46px 46px;transform:rotateX(68deg);transform-origin:bottom center;
+  animation:gridMove 5.5s linear infinite;
+  -webkit-mask-image:linear-gradient(to top,rgba(0,0,0,.95),transparent 88%);mask-image:linear-gradient(to top,rgba(0,0,0,.95),transparent 88%)}
+#sparkCanvas{position:fixed;inset:0;z-index:1;pointer-events:none;width:100%;height:100%}
+@keyframes orbFloat{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(6vmax,4vmax,0) scale(1.15)}}
+@keyframes gridMove{to{background-position:0 46px,0 0}}
+@keyframes floatCrown{0%,100%{transform:translateY(0) rotateY(0) scale(1)}50%{transform:translateY(-8px) rotateY(16deg) scale(1.06)}}
+@keyframes shineSweep{0%{transform:translateX(-130%) skewX(-15deg)}45%,100%{transform:translateX(230%) skewX(-15deg)}}
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes pulseGold{0%,100%{box-shadow:0 0 18px rgba(229,184,66,.25),0 12px 30px rgba(0,0,0,.5)}50%{box-shadow:0 0 38px rgba(249,228,152,.6),0 12px 34px rgba(0,0,0,.55)}}
+@keyframes cardIn{0%{opacity:0;transform:perspective(900px) translateY(28px) rotateX(-16deg) scale(.95)}100%{opacity:1;transform:perspective(900px) translateY(0) rotateX(0) rotateY(0) scale(1)}}
+@keyframes unfold3D{0%{opacity:0;transform:perspective(1000px) rotateX(-72deg) translateY(-22px) scale(.96)}100%{opacity:1;transform:perspective(1000px) rotateX(0) translateY(0) scale(1)}}
+@keyframes iconBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes statusIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+
+.app-shell{position:relative;z-index:2;max-width:480px;margin:0 auto;min-height:100vh;padding:0 14px 90px}
 @media(min-width:900px){.app-shell{max-width:1050px;padding:0 24px 90px}}
-.top-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;margin:0 -14px 14px;background:rgba(7,7,9,0.88);backdrop-filter:blur(14px);border-bottom:1px solid rgba(229,184,66,0.22)}
+
+/* HEADER */
+.top-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;margin:0 -14px 14px;
+  background:rgba(6,6,9,0.82);backdrop-filter:blur(16px);border-bottom:1px solid rgba(229,184,66,0.25);
+  box-shadow:0 8px 24px rgba(0,0,0,.4)}
 @media(min-width:900px){.top-header{margin:0 -24px 18px;padding:14px 24px}}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:#fff;font-weight:900;font-size:17px;letter-spacing:.8px}
-.brand .crown{font-size:21px;filter:drop-shadow(0 0 8px rgba(229,184,66,.65))}
+.brand .crown{font-size:22px;display:inline-block;animation:floatCrown 3.2s ease-in-out infinite;filter:drop-shadow(0 0 10px rgba(229,184,66,.8))}
 .brand .info{color:#ef4444}
 .top-right{display:flex;align-items:center;gap:8px}
-.pill{display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;font-size:11.5px;font-weight:700;background:rgba(229,184,66,0.12);border:1px solid var(--border);color:var(--gold1)}
-.menu-btn{width:38px;height:38px;border-radius:10px;border:1px solid var(--border);background:rgba(229,184,66,0.08);color:var(--gold1);font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.hero-card{position:relative;overflow:hidden;border-radius:20px;background:linear-gradient(160deg,rgba(28,24,12,0.92) 0%,rgba(15,14,18,0.96) 55%,rgba(10,10,13,0.98) 100%);border:1px solid var(--border);padding:26px 18px 22px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.65),0 0 40px rgba(229,184,66,.08);margin-bottom:16px}
-.hero-crown{font-size:48px;line-height:1;margin-bottom:8px;filter:drop-shadow(0 6px 18px rgba(229,184,66,.55))}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;font-size:11.5px;font-weight:800;
+  background:linear-gradient(135deg,rgba(249,228,152,.18),rgba(229,184,66,.08));border:1px solid var(--border-hi);color:var(--gold1);
+  box-shadow:0 0 14px rgba(229,184,66,.25)}
+.menu-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--border);background:rgba(229,184,66,0.09);color:var(--gold1);font-size:18px;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.2s}
+.menu-btn:active{transform:scale(.92) rotateY(30deg)}
+
+/* MAGIC CARD */
+.card,.panel{position:relative;background:linear-gradient(160deg,rgba(21,21,29,.88),rgba(12,12,17,.92));
+  border:1px solid var(--border);border-radius:18px;padding:17px;margin-bottom:15px;
+  box-shadow:0 14px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
+  backdrop-filter:blur(10px);overflow:hidden;
+  animation:cardIn .55s cubic-bezier(.2,.85,.3,1.1) backwards;
+  transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  transition:transform .18s ease-out, box-shadow .25s ease, border-color .25s ease;
+  transform-style:preserve-3d}
+.card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.12s}.card:nth-child(4){animation-delay:.18s}
+.card::after{content:"";position:absolute;top:0;left:10%;right:10%;height:1px;background:linear-gradient(90deg,transparent,var(--gold1),transparent);opacity:.7}
+.card.magic::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 32%,rgba(249,228,152,.12) 48%,transparent 64%);
+  transform:translateX(-130%) skewX(-15deg);animation:shineSweep 5.5s ease-in-out infinite}
+.card.tilt:hover{box-shadow:0 20px 44px rgba(0,0,0,.65),0 0 34px rgba(229,184,66,.22);border-color:var(--border-hi)}
+.card-title{font-size:14px;font-weight:800;color:var(--gold1);margin-bottom:12px;display:flex;align-items:center;gap:7px;letter-spacing:.4px}
+.tool-sub{font-size:11.5px;color:var(--muted);margin:-6px 0 13px;line-height:1.5}
+
+/* HERO 3D SLIDER */
+.hero-slider{position:relative;height:420px;margin-bottom:18px;perspective:1200px;transform-style:preserve-3d}
+.hero-slide{position:absolute;inset:0;border-radius:22px;padding:22px 16px 34px;text-align:center;overflow:hidden;
+  background:linear-gradient(160deg,rgba(34,28,12,.94) 0%,rgba(17,15,22,.96) 55%,rgba(10,10,14,.98) 100%);
+  border:1px solid var(--border-hi);
+  box-shadow:0 24px 60px rgba(0,0,0,.7),0 0 50px rgba(229,184,66,.12), inset 0 0 60px rgba(229,184,66,.04);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transition:transform .75s cubic-bezier(.2,.85,.25,1), opacity .6s ease;
+  transform-style:preserve-3d;will-change:transform}
+.hero-slide::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 50% 0%, rgba(249,228,152,.22), transparent 58%)}
+.hero-slide.right{transform:translateX(58%) rotateY(58deg) translateZ(-140px) scale(.84);opacity:0;pointer-events:none}
+.hero-slide.left{transform:translateX(-58%) rotateY(-58deg) translateZ(-140px) scale(.84);opacity:0;pointer-events:none}
+.hero-slide.active{transform:translateX(0) rotateY(0) translateZ(0) scale(1);opacity:1;pointer-events:auto;z-index:3}
+.hero-crown-3d{font-size:46px;line-height:1;margin-bottom:6px;display:inline-block;
+  animation:floatCrown 3.2s ease-in-out infinite;filter:drop-shadow(0 8px 22px rgba(229,184,66,.75))}
 .hero-title{font-size:25px;font-weight:900;letter-spacing:1.4px}
 .hero-title span{color:#ef4444}
-.hero-sub{font-size:11px;letter-spacing:3px;color:var(--gold2);margin:5px 0 18px;font-weight:700}
-.hero-tag{font-size:14px;font-weight:700;color:#fff;margin-bottom:4px}
+.hero-sub{font-size:10.5px;letter-spacing:3px;color:var(--gold2);margin:6px 0 10px;font-weight:800}
+.hero-tag{font-size:14px;font-weight:800;color:#fff;margin-bottom:4px}
 .hero-tag span{color:var(--gold2)}
-.hero-desc{font-size:12px;color:var(--muted);margin-bottom:18px}
-.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:18px}
-.stat-box{background:rgba(10,10,14,0.72);border:1px solid rgba(229,184,66,0.22);border-radius:12px;padding:11px 6px;text-align:center}
-.stat-box .ic{font-size:16px;margin-bottom:3px}
-.stat-box .val{font-size:13px;font-weight:800;color:var(--gold1)}
+.hero-desc{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5}
+.hero-slide .btn-gold{width:auto;min-width:220px;padding:13px 24px}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;width:100%}
+.stat-box{background:rgba(10,10,14,0.72);border:1px solid rgba(229,184,66,0.22);border-radius:12px;padding:10px 6px;text-align:center;transition:.2s}
+.stat-box:hover{transform:translateY(-3px) scale(1.04);border-color:var(--gold2)}
+.stat-box .ic{font-size:16px;margin-bottom:2px}
+.stat-box .val{font-size:13px;font-weight:900;color:var(--gold1)}
 .stat-box .lbl{font-size:10px;color:var(--muted);margin-top:2px}
-.btn-gold{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 18px;border:none;border-radius:12px;cursor:pointer;text-decoration:none;background:var(--gold-grad);color:#161003;font-weight:900;font-size:14px;box-shadow:0 8px 24px rgba(229,184,66,.32);transition:.18s}
-.btn-gold:hover{transform:translateY(-1px);filter:brightness(1.06)}
-.btn-outline{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border-radius:12px;cursor:pointer;text-decoration:none;background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--gold1);font-weight:700;font-size:13.5px;margin-top:10px;transition:.18s}
-.hero-foot{margin-top:18px;font-size:11px;color:var(--muted)}
-.card{background:linear-gradient(180deg,var(--card) 0%,var(--card2) 100%);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
-.card-title{font-size:14px;font-weight:800;color:var(--gold1);margin-bottom:12px;display:flex;align-items:center;gap:7px;letter-spacing:.4px}
+.slider-dots{position:absolute;bottom:8px;left:0;right:0;display:flex;justify-content:center;gap:7px;z-index:6}
+.slider-dot{width:8px;height:8px;border-radius:99px;background:rgba(255,255,255,.25);cursor:pointer;transition:.25s}
+.slider-dot.active{width:22px;background:var(--gold-grad);box-shadow:0 0 10px rgba(229,184,66,.8)}
+
+/* BUTTONS */
+.btn-gold{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px 18px;
+  border:none;border-radius:13px;cursor:pointer;text-decoration:none;
+  background:var(--gold-grad);color:#161003;font-weight:900;font-size:14px;
+  box-shadow:0 10px 26px rgba(229,184,66,.35);transition:.2s}
+.btn-gold.shine::after{content:"";position:absolute;top:0;left:0;width:40%;height:100%;
+  background:linear-gradient(115deg,transparent,rgba(255,255,255,.55),transparent);
+  transform:translateX(-130%) skewX(-15deg);animation:shineSweep 4s ease-in-out infinite}
+.btn-gold:hover{transform:translateY(-2px);filter:brightness(1.07)}
+.btn-gold:active{transform:scale(.97) translateY(1px)}
+.btn-outline{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border-radius:13px;
+  cursor:pointer;text-decoration:none;background:rgba(255,255,255,0.03);border:1px solid var(--border);color:var(--gold1);font-weight:700;font-size:13.5px;
+  margin-top:10px;transition:.2s}
+.btn-outline:hover{background:rgba(229,184,66,.12);border-color:var(--border-hi);transform:translateY(-1px)}
+
+/* DASHBOARD */
 .welcome-row{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.avatar-ring{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle,#2a2210,#110f0a);border:2px solid var(--gold2);font-size:24px;flex-shrink:0}
+.avatar-ring{width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(circle,#2a2210,#110f0a);border:2px solid var(--gold2);font-size:24px;flex-shrink:0;
+  box-shadow:0 0 22px rgba(229,184,66,.4);animation:floatCrown 4s ease-in-out infinite}
 .welcome-name{font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;gap:6px}
-.dot-green{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 8px var(--green)}
-.prem-tag{display:inline-block;padding:2px 9px;border-radius:999px;background:var(--gold-grad);color:#150f03;font-size:10.5px;font-weight:900;margin-top:4px}
+.dot-green{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 9px var(--green)}
+.prem-tag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--gold-grad);color:#150f03;font-size:10.5px;font-weight:900;margin-top:5px;
+  box-shadow:0 0 14px rgba(229,184,66,.35)}
 .two-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
-.mini-stat{background:linear-gradient(145deg,#17161d,#101015);border:1px solid var(--border);border-radius:14px;padding:13px;display:flex;align-items:center;gap:10px}
+.mini-stat{background:linear-gradient(145deg,#17161d,#101015);border:1px solid var(--border);border-radius:14px;padding:13px;
+  display:flex;align-items:center;gap:10px;transition:.2s}
+.mini-stat:hover{transform:translateY(-2px) rotateX(6deg);border-color:var(--gold2)}
 .mini-stat .ic{font-size:22px}
 .mini-stat .t{font-size:10.5px;color:var(--muted)}
 .mini-stat .v{font-size:15px;font-weight:900;color:var(--gold1);margin-top:1px}
 .mini-stat .v.green{color:var(--green)}
-.quick-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-@media(min-width:640px){.quick-grid{grid-template-columns:repeat(4,1fr)}}
-.tool-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px 6px;border-radius:14px;text-decoration:none;color:#fff;background:linear-gradient(160deg,#191820 0%,#101016 100%);border:1px solid rgba(229,184,66,0.22);transition:.16s;position:relative}
-.tool-tile:hover{transform:translateY(-2px);border-color:var(--gold2);box-shadow:0 0 20px rgba(229,184,66,.22)}
-.tool-tile .ic{font-size:23px;margin-bottom:7px}
-.tool-tile .nm{font-size:11px;font-weight:800;color:#ececf0;line-height:1.25}
-.tool-tile .badge{position:absolute;top:6px;right:6px;font-size:8.5px;padding:2px 5px;border-radius:6px;background:var(--gold-grad);color:#140f02;font-weight:900}
-.tool-list{display:flex;flex-direction:column;gap:10px}
-.tool-row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;text-decoration:none;color:#fff;background:linear-gradient(150deg,#17161d,#101015);border:1px solid rgba(229,184,66,0.22);transition:.16s}
-.tool-row .ic-box{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(229,184,66,0.1);border:1px solid rgba(229,184,66,0.25);font-size:20px;flex-shrink:0}
-.tool-row .info{flex:1;min-width:0}
-.tool-row .nm{font-size:13.5px;font-weight:800;color:#fff}
-.tool-row .ds{font-size:11px;color:var(--muted);margin-top:2px}
-.tool-row .arr{color:var(--gold2);font-size:16px;font-weight:900}
-input,select,textarea{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(229,184,66,0.3);background:#0b0b10;color:#fff;font-size:13.5px;outline:none;font-family:inherit;transition:.15s}
-input:focus,select:focus{border-color:var(--gold1);box-shadow:0 0 0 3px rgba(229,184,66,.14)}
-label{display:block;font-size:11.5px;color:var(--gold2);font-weight:700;margin-bottom:6px}
-.result-wrap{margin-top:14px;display:none}
-.result-box{background:linear-gradient(180deg,#111216,#0b0c10);border:1px solid var(--gold2);border-radius:16px;overflow:hidden;box-shadow:0 0 32px rgba(229,184,66,.16)}
-.result-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 14px;background:linear-gradient(90deg,rgba(229,184,66,.2),rgba(229,184,66,.05));border-bottom:1px solid rgba(229,184,66,.3)}
-.result-status{display:flex;align-items:center;gap:8px;font-weight:800;font-size:13px;color:var(--gold1)}
+
+/* SLIDING 3D TOOL CAROUSEL */
+.slider-row{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 12px;scrollbar-width:none;perspective:900px;-webkit-overflow-scrolling:touch}
+.slider-row::-webkit-scrollbar{display:none}
+.slider-row .tool-tile{flex:0 0 104px;scroll-snap-align:center}
+.tool-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:15px 6px;border-radius:16px;
+  text-decoration:none;color:#fff;background:linear-gradient(160deg,#1b1a24 0%,#101016 100%);
+  border:1px solid rgba(229,184,66,0.24);transition:.2s;position:relative;overflow:hidden;
+  box-shadow:0 10px 22px rgba(0,0,0,.45);animation:floaty 4.5s ease-in-out infinite}
+.slider-row .tool-tile:nth-child(2n){animation-delay:.8s}
+.slider-row .tool-tile:nth-child(3n){animation-delay:1.5s}
+.tool-tile:hover{transform:translateY(-5px) rotateY(-8deg) scale(1.04);border-color:var(--gold2);box-shadow:0 0 26px rgba(229,184,66,.28)}
+.tool-tile .ic{font-size:24px;margin-bottom:7px;filter:drop-shadow(0 4px 10px rgba(229,184,66,.35))}
+.tool-tile .nm{font-size:10.5px;font-weight:800;color:#ececf0;line-height:1.25}
+.tool-tile .badge{position:absolute;top:6px;right:6px;font-size:8px;padding:2px 6px;border-radius:6px;background:var(--gold-grad);color:#140f02;font-weight:900}
+
+/* TOOLS GRID */
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;perspective:1000px}
+.tool-card{display:flex;flex-direction:column;gap:6px;padding:15px;border-radius:16px;text-decoration:none;color:#fff;
+  background:linear-gradient(155deg,#1b1a24,#101016);border:1px solid rgba(229,184,66,.24);
+  transition:transform .18s ease, box-shadow .25s;transform:perspective(800px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));
+  box-shadow:0 12px 26px rgba(0,0,0,.45)}
+.tool-card:hover{border-color:var(--gold2);box-shadow:0 0 28px rgba(229,184,66,.25)}
+.tool-card .ic{font-size:26px}
+.tool-card .nm{font-size:13px;font-weight:800;color:#fff}
+.tool-card .ds{font-size:11px;color:var(--muted);line-height:1.4}
+.tool-card .go{margin-top:4px;font-size:11px;font-weight:800;color:var(--gold1)}
+
+/* INPUTS */
+input,select,textarea{width:100%;padding:13px 14px;border-radius:13px;border:1px solid rgba(229,184,66,0.3);background:#0a0a10;color:#fff;
+  font-size:13.5px;outline:none;font-family:inherit;transition:.2s}
+input:focus,select:focus{border-color:var(--gold1);box-shadow:0 0 0 3px rgba(229,184,66,.16),0 0 18px rgba(229,184,66,.18)}
+label{display:block;font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:6px;letter-spacing:.5px}
+
+/* RESULT */
+.result-wrap{margin-top:14px;display:none;perspective:1000px}
+.result-box{background:linear-gradient(180deg,#111217,#0a0b10);border:1px solid var(--gold2);border-radius:18px;overflow:hidden;
+  box-shadow:0 0 36px rgba(229,184,66,.2),0 18px 40px rgba(0,0,0,.6);animation:unfold3D .55s cubic-bezier(.2,.85,.3,1.1) both;transform-origin:top center}
+.result-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 14px;
+  background:linear-gradient(90deg,rgba(229,184,66,.22),rgba(229,184,66,.05));border-bottom:1px solid rgba(229,184,66,.3)}
+.result-status{display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;color:var(--gold1)}
 .result-actions{display:flex;gap:6px;flex-wrap:wrap}
-.act-btn{padding:7px 11px;border-radius:8px;border:1px solid rgba(229,184,66,.35);background:#17161d;color:var(--gold1);font-size:11.5px;font-weight:700;cursor:pointer}
+.act-btn{padding:7px 11px;border-radius:9px;border:1px solid rgba(229,184,66,.35);background:#17161d;color:var(--gold1);font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s}
+.act-btn:hover{background:rgba(229,184,66,.2);transform:translateY(-1px)}
 .act-btn.danger{border-color:rgba(239,68,68,.45);color:#fca5a5}
 .result-body{padding:15px;font-size:12.5px;line-height:1.7;color:#e4e4ea;white-space:pre-wrap;word-break:break-word;max-height:65vh;overflow:auto;font-family:'Courier New',monospace}
+.result-body::-webkit-scrollbar{width:6px}
+.result-body::-webkit-scrollbar-thumb{background:var(--gold3);border-radius:4px}
 .k{color:var(--gold1);font-weight:800}
 .v{color:#fff}
 .lbl{color:var(--gold2);font-weight:900}
+
+/* LOGS / INFO */
 .log-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 .log-row:last-child{border-bottom:none}
 .log-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(229,184,66,0.12);border:1px solid rgba(229,184,66,0.28);font-size:17px;flex-shrink:0}
@@ -637,51 +739,415 @@ label{display:block;font-size:11.5px;color:var(--gold2);font-weight:700;margin-b
 .log-t{font-size:12.5px;font-weight:800;color:#fff}
 .log-q{font-size:11.5px;color:var(--gold1);word-break:break-all}
 .log-meta{font-size:10.5px;color:var(--muted);white-space:nowrap;text-align:right}
-.profile-hero{text-align:center;padding:18px 10px}
-.profile-avatar{width:76px;height:76px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:34px;background:radial-gradient(circle,#2b2310,#110f0a);border:2px solid var(--gold2);box-shadow:0 0 25px rgba(229,184,66,.3)}
-.profile-name{font-size:18px;font-weight:900;color:#fff}
-.profile-role{font-size:12px;color:var(--gold2);font-weight:700;margin-top:2px}
 .info-list{display:flex;flex-direction:column;gap:8px}
-.info-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-radius:12px;background:#101016;border:1px solid rgba(229,184,66,.16);font-size:12.5px}
+.info-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-radius:12px;background:#101016;border:1px solid rgba(229,184,66,.16);font-size:12.5px;transition:.18s}
+.info-row:hover{border-color:var(--gold2);transform:translateX(3px)}
 .info-row .left{display:flex;align-items:center;gap:9px;color:#d6d6df}
 .info-row .right{font-weight:800;color:var(--gold1);text-align:right}
-.plan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}
-.plan-card{position:relative;padding:14px 8px;border-radius:14px;text-align:center;background:#111116;border:1px solid rgba(229,184,66,.25)}
-.plan-card.pop{border:1.5px solid var(--gold1);background:linear-gradient(180deg,#231d0d,#121116);box-shadow:0 0 22px rgba(229,184,66,.24)}
-.plan-pop-tag{position:absolute;top:-10px;left:50%;transform:translateX(-50%);padding:2px 8px;border-radius:999px;background:var(--gold-grad);color:#140f02;font-size:9px;font-weight:900;white-space:nowrap}
-.plan-price{font-size:18px;font-weight:900;color:var(--gold1)}
-.plan-dur{font-size:11px;color:var(--muted);margin-top:3px}
+.profile-hero{text-align:center;padding:18px 10px}
+.profile-avatar{width:78px;height:78px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:34px;
+  background:radial-gradient(circle,#2b2310,#110f0a);border:2px solid var(--gold2);box-shadow:0 0 28px rgba(229,184,66,.4);
+  animation:floatCrown 4s ease-in-out infinite}
+.profile-name{font-size:18px;font-weight:900;color:#fff}
+.profile-role{font-size:12px;color:var(--gold2);font-weight:800;margin-top:2px}
+
+/* PREMIUM PLANS SLIDER */
+.plan-slider{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:16px 4px 10px;perspective:1000px;scrollbar-width:none}
+.plan-slider::-webkit-scrollbar{display:none}
+.plan-card{flex:0 0 190px;scroll-snap-align:center;text-decoration:none;color:#fff;position:relative;padding:18px 12px;border-radius:18px;text-align:center;
+  background:linear-gradient(165deg,#17161e,#0f0f15);border:1px solid rgba(229,184,66,.25);
+  box-shadow:0 14px 30px rgba(0,0,0,.5);transition:transform .25s, box-shadow .25s;transform-style:preserve-3d}
+.plan-card:hover{transform:translateY(-6px) rotateY(-8deg) scale(1.03);border-color:var(--gold2);box-shadow:0 0 30px rgba(229,184,66,.25)}
+.plan-card.pop{border:1.5px solid var(--gold1);background:linear-gradient(180deg,#251f0e,#121117);animation:pulseGold 2.6s ease-in-out infinite}
+.plan-pop-tag{position:absolute;top:-11px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:var(--gold-grad);color:#140f02;font-size:9px;font-weight:900;white-space:nowrap}
+.plan-price{font-size:24px;font-weight:900;color:var(--gold1);margin-top:4px}
+.plan-dur{font-size:11.5px;color:var(--muted);margin-top:3px}
+.plan-buy{margin-top:12px;padding:10px;border-radius:11px;background:var(--gold-grad);color:#140f02;font-weight:900;font-size:12.5px}
+@media(min-width:720px){
+  .plan-slider{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible;padding:16px 0 10px}
+  .plan-card{flex:auto}
+}
 .feature-list{list-style:none;margin:12px 0}
 .feature-list li{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;color:#dcdce4}
-.feature-list li::before{content:"✔";color:var(--gold2);font-weight:900}
-.bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(9,9,12,0.95);backdrop-filter:blur(16px);border-top:1px solid rgba(229,184,66,.28);display:flex;justify-content:space-around;align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
-.nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--muted);font-size:10.5px;font-weight:700;padding:4px 10px;border-radius:10px}
-.nav-item .ic{font-size:18px}
-.nav-item.active{color:var(--gold1)}
-.drawer-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);display:none}
+.feature-list li::before{content:"✦";color:var(--gold2);font-weight:900}
+
+/* BOTTOM NAV */
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:50;background:rgba(8,8,12,0.92);backdrop-filter:blur(18px);
+  border-top:1px solid rgba(229,184,66,.3);display:flex;justify-content:space-around;align-items:center;
+  padding:8px 8px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--muted);font-size:10.5px;font-weight:800;padding:5px 12px;border-radius:12px;transition:.2s}
+.nav-item .ic{font-size:19px}
+.nav-item.active{color:var(--gold1);background:rgba(229,184,66,.1);box-shadow:0 0 18px rgba(229,184,66,.15)}
+.nav-item.active .ic{animation:iconBounce 1.8s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(229,184,66,.75))}
+
+/* 3D DRAWER */
+.drawer-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.72);backdrop-filter:blur(5px);display:none}
 .drawer-bg.open{display:block}
-.drawer{position:fixed;top:0;right:0;bottom:0;width:275px;max-width:82%;z-index:90;background:#0d0d12;border-left:1px solid var(--border);padding:20px 16px;transform:translateX(100%);transition:.22s;overflow-y:auto}
-.drawer.open{transform:translateX(0)}
-.drawer h3{font-size:14px;color:var(--gold1);margin-bottom:14px}
-.drawer a{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:10px;text-decoration:none;color:#e4e4ec;font-size:13px;font-weight:700;margin-bottom:5px}
-.drawer a:hover{background:rgba(229,184,66,.12);color:var(--gold1)}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:280px;max-width:84%;z-index:90;background:linear-gradient(180deg,#0f0f16,#09090e);
+  border-left:1px solid var(--border-hi);padding:22px 16px;overflow-y:auto;
+  transform:perspective(900px) rotateY(92deg) translateX(20px);transform-origin:right center;transition:transform .38s cubic-bezier(.2,.85,.25,1.05);
+  box-shadow:-20px 0 50px rgba(0,0,0,.7)}
+.drawer.open{transform:perspective(900px) rotateY(0) translateX(0)}
+.drawer h3{font-size:14px;color:var(--gold1);margin-bottom:14px;letter-spacing:1px}
+.drawer a{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;text-decoration:none;color:#e4e4ec;font-size:13px;font-weight:700;margin-bottom:5px;transition:.18s}
+.drawer a:hover{background:rgba(229,184,66,.14);color:var(--gold1);transform:translateX(4px)}
 .drawer a.logout{color:#f87171;margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px}
-.status-msg{padding:11px 14px;border-radius:11px;font-size:12.5px;font-weight:600;margin-bottom:12px;display:none;white-space:pre-wrap;word-break:break-word}
-.status-msg.err{display:block;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.45);color:#fca5a5}
-.status-msg.ok{display:block;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.45);color:#86efac}
-.status-msg.info{display:block;background:rgba(229,184,66,.12);border:1px solid rgba(229,184,66,.4);color:var(--gold1)}
+
+/* STATUS */
+.status-msg{padding:12px 15px;border-radius:13px;font-size:12.5px;font-weight:700;margin-bottom:12px;display:none;white-space:pre-wrap;word-break:break-word;animation:statusIn .3s ease}
+.status-msg.err{display:block;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fca5a5;box-shadow:0 0 18px rgba(239,68,68,.15)}
+.status-msg.ok{display:block;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.5);color:#86efac;box-shadow:0 0 18px rgba(34,197,94,.15)}
+.status-msg.info{display:block;background:rgba(229,184,66,.12);border:1px solid rgba(229,184,66,.45);color:var(--gold1)}
+
 .footer-note{text-align:center;font-size:11px;color:#6b6b78;padding:16px 0 8px}
-.wa-float{position:fixed;right:14px;bottom:82px;z-index:45;padding:10px 14px;border-radius:999px;background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;font-weight:800;font-size:11.5px;text-decoration:none;box-shadow:0 8px 22px rgba(37,211,102,.42)}
+.wa-float{position:fixed;right:14px;bottom:86px;z-index:45;padding:11px 15px;border-radius:999px;
+  background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;font-weight:900;font-size:11.5px;text-decoration:none;
+  box-shadow:0 8px 24px rgba(37,211,102,.5),0 0 0 1px rgba(255,255,255,.1);animation:floaty 3.6s ease-in-out infinite}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(229,184,66,.18);word-break:break-word}
+th{color:var(--gold1);font-weight:800}
+
+/* LOGIN */
+.login-wrap{position:relative;z-index:2;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px 14px 90px}
+.login-card{width:100%;max-width:390px;text-align:center}
 `;
 }
 
+// ============ BG LAYERS ============
+function bgHtml() {
+  return '<div class="bg-aura"></div><div class="bg-grid"></div><canvas id="sparkCanvas"></canvas>';
+}
+
+// ============ CORE CLIENT SCRIPT ============
+function coreScript(userId, includeSearch) {
+  const searchPart = includeSearch ? `
+let lastData = null, lastTs = "", STORAGE_KEY = "rajput_magic_res_";
+
+function setStatus(msg, cls){
+  const el = document.getElementById("statusBox");
+  if(!el) return;
+  if(!msg){ el.className = "status-msg"; el.innerText = ""; return; }
+  el.className = "status-msg " + (cls || "info");
+  el.innerText = msg;
+}
+function buildPlainText(d, ts){
+  let t = "========================================\\n";
+  t += "RAJPUT INFO - MAGIC OSINT REPORT\\n";
+  t += "========================================\\n";
+  t += "QUERY   : " + d.query + "\\n";
+  t += "TYPE    : " + d.type + "\\n";
+  t += "TOTAL   : " + d.total + "\\n";
+  t += "SUMMARY : " + (d.summary || "") + "\\n";
+  t += "TIME    : " + ts + "\\n";
+  t += "========================================\\n\\n";
+  (d.sources || []).forEach(function(s){
+    t += ">>> SOURCE: " + s.name + "\\n";
+    if(s.info) t += "INFO: " + s.info + "\\n";
+    t += "----------------------------------------\\n";
+    (s.records || []).forEach(function(r, i){
+      t += "[ RECORD #" + (i + 1) + " ]\\n";
+      r.forEach(function(f){ t += f.k + ": " + f.v + "\\n"; });
+      t += "\\n";
+    });
+    t += "\\n";
+  });
+  t += "Developer: ${OWNER}\\n";
+  return t;
+}
+function buildResultHtml(d, ts){
+  let h = '<div class="result-head"><div class="result-status"><span style="color:#4ade80">✦</span> Result Found</div><div class="result-actions">';
+  h += '<button type="button" class="act-btn" onclick="copyRes()">📋 Copy</button>';
+  h += '<button type="button" class="act-btn" onclick="dlTxt()">⬇ TXT</button>';
+  h += '<button type="button" class="act-btn" onclick="dlJson()">⬇ JSON</button>';
+  h += '<button type="button" class="act-btn danger" onclick="clearRes()">🗑 Clear</button></div></div>';
+  h += '<div class="result-body">';
+  h += '<span class="lbl">╔═══ SCAN SUMMARY ═══╗</span>\\n';
+  h += '<span class="k">QUERY   :</span> <span class="v">' + esc(d.query) + '</span>\\n';
+  h += '<span class="k">TYPE    :</span> <span class="v">' + esc(d.type) + '</span>\\n';
+  h += '<span class="k">TOTAL   :</span> <span class="v">' + esc(d.total) + ' records</span>\\n';
+  h += '<span class="k">SUMMARY :</span> <span class="v">' + esc(d.summary || "") + '</span>\\n';
+  h += '<span class="k">TIME    :</span> <span class="v">' + esc(ts) + '</span>\\n';
+  h += '<span class="lbl">╚════════════════════╝</span>\\n\\n';
+  if(!d.sources || !d.sources.length){
+    h += '<span style="color:#fca5a5">No records found.</span>';
+  } else {
+    d.sources.forEach(function(s){
+      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
+      h += '<span class="lbl">📦 SOURCE: ' + esc(s.name) + '</span>\\n';
+      if(s.info) h += '<span class="k">ℹ INFO:</span> <span class="v">' + esc(s.info) + '</span>\\n';
+      h += '<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
+      (s.records || []).forEach(function(r, i){
+        h += '\\n<span class="lbl">▸ RECORD #' + (i + 1) + '</span>\\n';
+        r.forEach(function(f){
+          h += '  <span class="k">' + esc(f.k) + ':</span> <span class="v">' + esc(f.v) + '</span>\\n';
+        });
+      });
+      h += '\\n';
+    });
+  }
+  h += '<span class="lbl">========================================</span>\\n';
+  h += '<span class="lbl">👨‍💻 Developer: ${OWNER}</span>';
+  h += '</div>';
+  return h;
+}
+function renderResult(d, ts){
+  const wrap = document.getElementById("resultWrap");
+  const box = document.getElementById("resultBox");
+  if(!wrap || !box) return;
+  box.innerHTML = buildResultHtml(d, ts);
+  wrap.style.display = "block";
+  box.style.animation = "none";
+  void box.offsetWidth;
+  box.style.animation = "";
+  if(window.burstSparks){
+    const r = wrap.getBoundingClientRect();
+    window.burstSparks(r.left + r.width / 2, r.top + 70);
+  }
+}
+function saveRes(d, ts){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({d: d, ts: ts})); }catch(e){} }
+function loadRes(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return;
+    const p = JSON.parse(raw);
+    if(p && p.d){ lastData = p.d; lastTs = p.ts || ""; renderResult(lastData, lastTs); }
+  }catch(e){}
+}
+function clearRes(){
+  localStorage.removeItem(STORAGE_KEY);
+  lastData = null; lastTs = "";
+  const wrap = document.getElementById("resultWrap");
+  if(wrap) wrap.style.display = "none";
+  setStatus("");
+}
+async function copyRes(){
+  if(!lastData){ alert("No result"); return; }
+  const txt = buildPlainText(lastData, lastTs);
+  try{
+    await navigator.clipboard.writeText(txt);
+    setStatus("✅ Full result copied to clipboard!", "ok");
+  }catch(e){
+    const ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    document.execCommand("copy"); ta.remove();
+    setStatus("✅ Copied!", "ok");
+  }
+}
+function safeName(s){ return String(s).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 50); }
+function dlTxt(){
+  if(!lastData){ alert("No result"); return; }
+  const blob = new Blob([buildPlainText(lastData, lastTs)], {type: "text/plain;charset=utf-8"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rajputinfo_" + safeName(lastData.query) + ".txt";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function dlJson(){
+  if(!lastData){ alert("No result"); return; }
+  const blob = new Blob([JSON.stringify({timestamp: lastTs, data: lastData}, null, 2)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rajputinfo_" + safeName(lastData.query) + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+function initSearchForm(){
+  const form = document.getElementById("searchForm");
+  if(!form) return;
+  const toolSel = document.getElementById("toolSelect");
+  if(toolSel){
+    toolSel.addEventListener("change", function(){
+      const p = new URLSearchParams(location.search);
+      p.set("tool", this.value);
+      location.search = p.toString();
+    });
+  }
+  const tool = toolSel ? toolSel.value : (form.dataset.type || "phone");
+  STORAGE_KEY = "rajput_magic_res_" + USER_ID + "_" + tool;
+  loadRes();
+  form.addEventListener("submit", async function(e){
+    e.preventDefault();
+    const qEl = document.getElementById("query");
+    const q = qEl.value.trim();
+    const type = toolSel ? toolSel.value : (form.dataset.type || "phone");
+    if(!q) return;
+    setStatus("🔮 Summoning intelligence... Please wait (Render APIs may take 30–60s)...", "info");
+    try{
+      const res = await fetch("/api/search", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({query: q, type: type})
+      });
+      const data = await res.json();
+      if(!res.ok){
+        updateCredits(data.remaining_credits);
+        setStatus("❌ " + (data.error || "Search failed") + (data.refunded ? " ♻️ Credit refunded." : ""), "err");
+        return;
+      }
+      updateCredits(data.remaining_credits);
+      lastData = data.data;
+      lastTs = new Date().toLocaleString();
+      saveRes(lastData, lastTs);
+      renderResult(lastData, lastTs);
+      setStatus("✅ Scan complete! Full result saved below.", "ok");
+    }catch(err){
+      setStatus("❌ " + err.message, "err");
+    }
+  });
+}
+initSearchForm();
+` : "";
+
+  return `<script>
+const USER_ID = ${userId};
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]); }); }
+function toggleDrawer(open){
+  const d = document.getElementById('drawer');
+  const b = document.getElementById('drawerBg');
+  if(d) d.classList.toggle('open', open);
+  if(b) b.classList.toggle('open', open);
+}
+function updateCredits(n){
+  if(n == null) return;
+  const badge = document.getElementById('creditsBadge');
+  if(badge) badge.innerText = '💰 ' + n;
+  const vals = document.querySelectorAll('.credits-val');
+  vals.forEach(function(el){ el.innerText = n; });
+}
+function initTilt(){
+  const els = document.querySelectorAll('.tilt, .tool-card');
+  els.forEach(function(el){
+    function setFromXY(x, y){
+      const r = el.getBoundingClientRect();
+      if(!r.width || !r.height) return;
+      const px = (x - r.left) / r.width - 0.5;
+      const py = (y - r.top) / r.height - 0.5;
+      el.style.setProperty('--ry', (px * 14).toFixed(2) + 'deg');
+      el.style.setProperty('--rx', (-py * 12).toFixed(2) + 'deg');
+    }
+    function reset(){
+      el.style.setProperty('--rx', '0deg');
+      el.style.setProperty('--ry', '0deg');
+    }
+    el.addEventListener('pointermove', function(e){
+      if(e.pointerType === 'mouse' || e.pointerType === 'pen') setFromXY(e.clientX, e.clientY);
+    });
+    el.addEventListener('pointerleave', reset);
+    el.addEventListener('touchstart', function(e){
+      if(e.touches && e.touches[0]) setFromXY(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: true});
+    el.addEventListener('touchmove', function(e){
+      if(e.touches && e.touches[0]) setFromXY(e.touches[0].clientX, e.touches[0].clientY);
+    }, {passive: true});
+    el.addEventListener('touchend', function(){ setTimeout(reset, 260); }, {passive: true});
+  });
+}
+function initSparkles(){
+  const cv = document.getElementById('sparkCanvas');
+  if(!cv) return;
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, parts = [], bursts = [];
+  function resize(){ W = cv.width = window.innerWidth; H = cv.height = window.innerHeight; }
+  resize();
+  window.addEventListener('resize', resize);
+  function rand(a, b){ return a + Math.random() * (b - a); }
+  for(let i = 0; i < 24; i++){
+    parts.push({x: rand(0, W), y: rand(H * 0.1, H), r: rand(1, 2.5), vy: -rand(0.15, 0.5), vx: rand(-0.15, 0.15), a: rand(0.25, 0.8), tw: rand(0.012, 0.035), ph: rand(0, 6.28)});
+  }
+  window.burstSparks = function(x, y){
+    for(let i = 0; i < 44; i++){
+      const ang = rand(0, Math.PI * 2), sp = rand(1.5, 6);
+      bursts.push({x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - rand(0.5, 2), r: rand(1.2, 3.2), life: 1, decay: rand(0.012, 0.03)});
+    }
+  };
+  function draw(){
+    ctx.clearRect(0, 0, W, H);
+    for(const p of parts){
+      p.x += p.vx; p.y += p.vy; p.ph += p.tw;
+      if(p.y < -10){ p.x = rand(0, W); p.y = H + 10; }
+      if(p.x < -10) p.x = W + 10;
+      if(p.x > W + 10) p.x = -10;
+      const al = p.a * (0.55 + 0.45 * Math.sin(p.ph));
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(249,228,152,' + al.toFixed(3) + ')';
+      ctx.shadowColor = 'rgba(229,184,66,0.9)';
+      ctx.shadowBlur = 12;
+      ctx.arc(p.x, p.y, p.r, 0, 6.283);
+      ctx.fill();
+    }
+    for(let i = bursts.length - 1; i >= 0; i--){
+      const b = bursts[i];
+      b.x += b.vx; b.y += b.vy; b.vy += 0.09; b.life -= b.decay;
+      if(b.life <= 0){ bursts.splice(i, 1); continue; }
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(255,230,150,' + Math.max(0, b.life).toFixed(3) + ')';
+      ctx.shadowColor = 'rgba(229,184,66,1)';
+      ctx.shadowBlur = 16;
+      ctx.arc(b.x, b.y, b.r * b.life, 0, 6.283);
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    requestAnimationFrame(draw);
+  }
+  draw();
+}
+function initHeroSlider(){
+  const slider = document.getElementById('heroSlider');
+  if(!slider) return;
+  const slides = Array.prototype.slice.call(slider.querySelectorAll('.hero-slide'));
+  const dots = Array.prototype.slice.call(slider.querySelectorAll('.slider-dot'));
+  if(!slides.length) return;
+  let idx = 0, timer = null;
+  function show(i){
+    idx = (i + slides.length) % slides.length;
+    slides.forEach(function(s, k){
+      s.classList.remove('active', 'left', 'right');
+      const delta = (k - idx + slides.length) % slides.length;
+      if(delta === 0) s.classList.add('active');
+      else if(delta === 1) s.classList.add('right');
+      else s.classList.add('left');
+    });
+    dots.forEach(function(d, k){ d.classList.toggle('active', k === idx); });
+    if(window.burstSparks) window.burstSparks(window.innerWidth / 2, 170);
+  }
+  function next(){ show(idx + 1); }
+  function start(){ stop(); timer = setInterval(next, 4500); }
+  function stop(){ if(timer){ clearInterval(timer); timer = null; } }
+  dots.forEach(function(d, k){
+    d.addEventListener('click', function(){ show(k); start(); });
+  });
+  let sx = null;
+  slider.addEventListener('touchstart', function(e){
+    if(e.touches && e.touches[0]){ sx = e.touches[0].clientX; stop(); }
+  }, {passive: true});
+  slider.addEventListener('touchend', function(e){
+    if(sx == null) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    if(Math.abs(dx) > 40) show(idx + (dx < 0 ? 1 : -1));
+    start();
+    sx = null;
+  }, {passive: true});
+  slider.addEventListener('mouseenter', stop);
+  slider.addEventListener('mouseleave', start);
+  show(0);
+  start();
+}
+initTilt();
+initSparkles();
+initHeroSlider();
+${searchPart}
+</script>`;
+}
+
 // ============ LAYOUT ============
-function layout({ title, user, active, content }) {
+function layout({ title, user, active, content, needSearch }) {
   const isAdmin = user && user.role === "admin";
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)} | ${APP_NAME}</title>
 <style>${commonCss()}</style>
 </head><body>
+${bgHtml()}
 <div class="app-shell">
   <div class="top-header">
     <a href="/dashboard" class="brand">
@@ -702,7 +1168,7 @@ function layout({ title, user, active, content }) {
   <a href="/">🏠 Home</a>
   <a href="/dashboard">📊 Dashboard</a>
   <a href="/tools">🛠️ All Tools</a>
-  <a href="/search">🔍 Quick Search</a>
+  <a href="/search">🔮 Quick Search</a>
   <a href="/logs">📜 Recent Logs</a>
   <a href="/account">👤 Account</a>
   <a href="/premium">💎 Premium</a>
@@ -718,33 +1184,50 @@ function layout({ title, user, active, content }) {
   <a href="/account" class="nav-item ${active==='account'?'active':''}"><span class="ic">👤</span>Account</a>
 </nav>
 <a class="wa-float" href="${WHATSAPP_URL}" target="_blank">📞 Support</a>
-<script>
-function toggleDrawer(open){
-  document.getElementById('drawer').classList.toggle('open', open);
-  document.getElementById('drawerBg').classList.toggle('open', open);
-}
-</script>
+${coreScript(user ? user.id : 0, !!needSearch)}
 </body></html>`;
 }
 
 // ============ PAGES ============
 function homePage(user) {
+  const startHref = user ? "/dashboard" : "/login";
   const content = `
-    <div class="hero-card">
-      <div class="hero-crown">👑</div>
-      <div class="hero-title">RAJPUT <span>INFO</span></div>
-      <div class="hero-sub">— PREMIUM OSINT PORTAL —</div>
-      <div class="hero-tag">Search • <span>Find</span> • Know</div>
-      <div class="hero-desc">Trusted OSINT Tools for Everyone</div>
-      <div class="stats-row">
-        <div class="stat-box"><div class="ic">👥</div><div class="val">99,982+</div><div class="lbl">Users</div></div>
-        <div class="stat-box"><div class="ic">💎</div><div class="val">10K+</div><div class="lbl">Premium</div></div>
-        <div class="stat-box"><div class="ic">🛡️</div><div class="val">99.9%</div><div class="lbl">Uptime</div></div>
+    <div class="hero-slider" id="heroSlider">
+      <div class="hero-slide active">
+        <div class="hero-crown-3d">👑</div>
+        <div class="hero-title">RAJPUT <span>INFO</span></div>
+        <div class="hero-sub">— PREMIUM OSINT PORTAL —</div>
+        <div class="hero-tag">Search • <span>Find</span> • Know</div>
+        <div class="hero-desc">Trusted Magical OSINT Tools for Everyone</div>
+        <div class="stats-row">
+          <div class="stat-box"><div class="ic">👥</div><div class="val">99,982+</div><div class="lbl">Users</div></div>
+          <div class="stat-box"><div class="ic">💎</div><div class="val">10K+</div><div class="lbl">Premium</div></div>
+          <div class="stat-box"><div class="ic">🛡️</div><div class="val">99.9%</div><div class="lbl">Uptime</div></div>
+        </div>
+        <a href="${startHref}" class="btn-gold shine">Get Started →</a>
       </div>
-      ${user ? `<a href="/dashboard" class="btn-gold">Get Started →</a>` : `<a href="/login" class="btn-gold">Get Started →</a><a href="/login" class="btn-outline">👤 Login</a>`}
-      <div class="hero-foot">👑 Powered by RAJPUT INFO</div>
+      <div class="hero-slide">
+        <div class="hero-crown-3d">💎</div>
+        <div class="hero-title">VIP <span>LEAKOSINT</span></div>
+        <div class="hero-sub">OWNER PRIVATE INTELLIGENCE</div>
+        <div class="hero-desc">Deep database search for emails, phones & names with magical speed</div>
+        <a href="/premium" class="btn-gold shine">Upgrade Premium →</a>
+      </div>
+      <div class="hero-slide">
+        <div class="hero-crown-3d">⚡</div>
+        <div class="hero-title">12+ <span>TOOLS</span></div>
+        <div class="hero-sub">PHONE • TG • RTO • IFSC • CNIC</div>
+        <div class="hero-desc">Instant magical results in one glowing terminal</div>
+        <a href="${startHref}" class="btn-gold shine">Explore Tools →</a>
+      </div>
+      <div class="slider-dots">
+        <span class="slider-dot active" onclick="void(0)"></span>
+        <span class="slider-dot" onclick="void(0)"></span>
+        <span class="slider-dot" onclick="void(0)"></span>
+      </div>
     </div>
-    <div class="card">
+
+    <div class="card magic tilt">
       <div class="card-title">⚡ Why Choose RAJPUT INFO?</div>
       <ul class="feature-list">
         <li>All-in-One OSINT Tools (Phone, TG, Vehicle, IFSC, Pincode, CNIC)</li>
@@ -753,7 +1236,16 @@ function homePage(user) {
         <li>Admin-Controlled Credits & Premium System</li>
         <li>24/7 WhatsApp Support</li>
       </ul>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:8px">📞 Contact Owner on WhatsApp</a>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:8px">📞 Contact Owner on WhatsApp</a>
+    </div>
+
+    <div class="card tilt">
+      <div class="card-title">🔮 Magical Features</div>
+      <div class="stats-row" style="margin-bottom:0">
+        <div class="stat-box"><div class="ic">🪄</div><div class="val">3D UI</div><div class="lbl">Tilt Cards</div></div>
+        <div class="stat-box"><div class="ic">✨</div><div class="val">Sparkles</div><div class="lbl">Gold Dust</div></div>
+        <div class="stat-box"><div class="ic">⚡</div><div class="val">Instant</div><div class="lbl">Results</div></div>
+      </div>
     </div>`;
   return layout({ title: "Home", user, active: "home", content });
 }
@@ -761,22 +1253,25 @@ function homePage(user) {
 function loginHtml(error) {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Login | ${APP_NAME}</title><style>${commonCss()}</style></head><body>
-<div class="app-shell" style="display:flex;align-items:center;justify-content:center;padding-top:36px">
-  <div class="hero-card" style="width:100%;max-width:390px">
-    <div class="hero-crown">👑</div>
+${bgHtml()}
+<div class="login-wrap">
+  <div class="card magic tilt login-card">
+    <div class="hero-crown-3d">👑</div>
     <div class="hero-title">RAJPUT <span>INFO</span></div>
     <div class="hero-sub">— PREMIUM OSINT PORTAL —</div>
     ${error ? `<div class="status-msg err" style="display:block">${esc(error)}</div>` : ""}
-    <form method="POST" action="/login" style="display:flex;flex-direction:column;gap:11px;text-align:left">
+    <form method="POST" action="/login" style="display:flex;flex-direction:column;gap:12px;text-align:left;margin-top:8px">
       <div><label>USERNAME / ID</label><input name="username" placeholder="Enter your User ID" required autofocus></div>
       <div><label>PASSWORD</label><input name="password" type="password" placeholder="Enter your Password" required></div>
-      <button type="submit" class="btn-gold" style="margin-top:4px">[ ACCESS PORTAL ]</button>
+      <button type="submit" class="btn-gold shine" style="margin-top:4px">🔮 ACCESS PORTAL</button>
     </form>
     <a class="btn-outline" href="${WHATSAPP_URL}" target="_blank" style="background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;border:none">📞 Contact Owner on WhatsApp</a>
-    <div class="hero-foot">Message: <b>DARKNESS</b> • Account only provided by Admin</div>
-    <div class="hero-foot" style="margin-top:8px">👨‍💻 Developer: ${OWNER}</div>
+    <div class="hero-foot" style="margin-top:16px;font-size:11px;color:var(--muted)">Message: <b>DARKNESS</b> • Account only provided by Admin</div>
+    <div class="hero-foot" style="margin-top:6px;font-size:11px;color:var(--muted)">👨‍💻 Developer: ${OWNER}</div>
   </div>
-</div></body></html>`;
+</div>
+${coreScript(0, false)}
+</body></html>`;
 }
 
 function dashboardPage({ user, logs, maintenance }) {
@@ -784,14 +1279,14 @@ function dashboardPage({ user, logs, maintenance }) {
   const visibleTools = TOOLS.filter(t => !t.ownerOnly || isAdmin);
   const logsHtml = logs.length
     ? logs.slice(0, 4).map(l => `<div class="log-row">
-        <div class="log-ic">${l.search_type === 'phone' ? '📱' : l.search_type === 'vehicle' ? '🚗' : l.search_type === 'ip' ? '🌐' : l.search_type === 'ifsc' ? '🏦' : '🔍'}</div>
+        <div class="log-ic">${l.search_type === 'phone' ? '📱' : l.search_type === 'vehicle' ? '🚗' : l.search_type === 'ip' ? '🌐' : l.search_type === 'ifsc' ? '🏦' : '✨'}</div>
         <div class="log-main"><div class="log-t">${esc(l.search_type.toUpperCase())} Lookup</div><div class="log-q">${esc(l.query)}</div></div>
         <div class="log-meta">${esc(l.created_at)}</div>
       </div>`).join("")
     : `<div style="font-size:12px;color:var(--muted);padding:6px 0">No recent activity yet.</div>`;
   const content = `
     ${maintenance === "1" && !isAdmin ? `<div class="status-msg err" style="display:block">🔧 Under maintenance. Try again later.</div>` : ""}
-    <div class="card">
+    <div class="card magic tilt">
       <div class="welcome-row">
         <div class="avatar-ring">👑</div>
         <div>
@@ -800,16 +1295,18 @@ function dashboardPage({ user, logs, maintenance }) {
         </div>
       </div>
       <div class="two-grid" style="margin-bottom:0">
-        <div class="mini-stat"><div class="ic">🪙</div><div><div class="t">Credits</div><div class="v" id="creditsBadge">${user.credits}</div></div></div>
+        <div class="mini-stat"><div class="ic">🪙</div><div><div class="t">Credits</div><div class="v credits-val">${user.credits}</div></div></div>
         <div class="mini-stat"><div class="ic">💎</div><div><div class="t">Premium</div><div class="v green">${isAdmin || user.is_premium ? 'Active' : 'Inactive'}</div></div></div>
       </div>
     </div>
+
     <div class="card">
       <div class="card-title" style="justify-content:space-between"><span>⚡ Quick Access</span><a href="/tools" style="font-size:11px;color:var(--gold1);text-decoration:none">View All →</a></div>
-      <div class="quick-grid">
-        ${visibleTools.slice(0, 8).map(t => `<a class="tool-tile" href="/search?tool=${t.id}">${t.badge ? `<span class="badge">${t.badge}</span>` : ""}<span class="ic">${t.icon}</span><span class="nm">${esc(t.name)}</span></a>`).join("")}
+      <div class="slider-row">
+        ${visibleTools.map(t => `<a class="tool-tile" href="/search?tool=${t.id}">${t.badge ? `<span class="badge">${t.badge}</span>` : ""}<span class="ic">${t.icon}</span><span class="nm">${esc(t.name)}</span></a>`).join("")}
       </div>
     </div>
+
     <div class="card">
       <div class="card-title" style="justify-content:space-between"><span>🕘 Recent Activity</span><a href="/logs" style="font-size:11px;color:var(--gold1);text-decoration:none">View All →</a></div>
       ${logsHtml}
@@ -823,11 +1320,12 @@ function toolsPage(user) {
   const content = `
     <div class="card">
       <div class="card-title">🛠️ All OSINT Tools</div>
-      <div class="tool-list">
-        ${visibleTools.map(t => `<a class="tool-row" href="/search?tool=${t.id}">
-          <div class="ic-box">${t.icon}</div>
-          <div class="info"><div class="nm">${esc(t.name)} ${t.badge ? `<span style="font-size:10px;color:#140f02;background:var(--gold-grad);padding:1px 6px;border-radius:6px;margin-left:4px">${t.badge}</span>` : ""}</div><div class="ds">${esc(t.desc)}</div></div>
-          <div class="arr">›</div>
+      <div class="tool-grid">
+        ${visibleTools.map(t => `<a class="tool-card" href="/search?tool=${t.id}">
+          <span class="ic">${t.icon}</span>
+          <span class="nm">${esc(t.name)} ${t.badge ? `<span style="font-size:9px;color:#140f02;background:var(--gold-grad);padding:1px 6px;border-radius:6px;margin-left:4px">${t.badge}</span>` : ""}</span>
+          <span class="ds">${esc(t.desc)}</span>
+          <span class="go">Open Tool →</span>
         </a>`).join("")}
       </div>
     </div>`;
@@ -839,155 +1337,33 @@ function searchPage({ user, selectedTool }) {
   const visibleTools = TOOLS.filter(t => !t.ownerOnly || isAdmin);
   const activeTool = visibleTools.find(t => t.id === selectedTool) || visibleTools[0];
   const content = `
-    <div class="card">
+    <div class="card magic tilt">
       <div class="card-title">${activeTool.icon} ${esc(activeTool.name)}</div>
-      <form id="searchForm" data-page="${activeTool.id}">
+      <p class="tool-sub">${esc(activeTool.desc)} • 1 Search = 1 Credit (auto refund if no result)</p>
+      <form id="searchForm" data-type="${activeTool.id}">
         <div style="margin-bottom:12px">
           <label>SELECT TOOL</label>
           <select id="toolSelect">
             ${visibleTools.map(t => `<option value="${t.id}" ${t.id === activeTool.id ? 'selected' : ''}>${t.icon} ${esc(t.name)} — ${esc(t.desc)}</option>`).join("")}
           </select>
         </div>
-        <div style="margin-bottom:12px"><label>SEARCH QUERY</label><input id="query" placeholder="${esc(activeTool.ph)}" required></div>
-        <button type="submit" class="btn-gold">🔍 Search Now</button>
+        <div style="margin-bottom:14px">
+          <label>SEARCH QUERY</label>
+          <input id="query" placeholder="${esc(activeTool.ph)}" required>
+        </div>
+        <button type="submit" class="btn-gold shine">🔮 Search Now</button>
       </form>
     </div>
     <div id="statusBox" class="status-msg"></div>
-    <div id="resultWrap" class="result-wrap"><div id="resultBox" class="result-box"></div></div>
+    <div id="resultWrap" class="result-wrap"><div id="resultBox" class="result-box magic"></div></div>
   `;
-  return layout({ title: activeTool.name, user, active: "tools", content }) + `
-<script>
-const USER_ID = ${user.id};
-const STORAGE_KEY = "rajput_prem_res_" + USER_ID;
-let lastData = null, lastTs = "";
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function setStatus(msg, cls){
-  const el=document.getElementById("statusBox");
-  if(!el) return;
-  if(!msg){el.className="status-msg";el.innerText="";return;}
-  el.className="status-msg "+(cls||"info");
-  el.innerText=msg;
-}
-function updateCredits(n){
-  if(n==null) return;
-  const el = document.getElementById("creditsBadge");
-  if(el) el.innerText = "💰 " + n;
-}
-function buildPlainText(d, ts){
-  let t="========================================\\nRAJPUT INFO - PREMIUM OSINT REPORT\\n========================================\\n";
-  t+="QUERY   : "+d.query+"\\nTYPE    : "+d.type+"\\nTOTAL   : "+d.total+"\\nSUMMARY : "+(d.summary||"")+"\\nTIME    : "+ts+"\\n========================================\\n\\n";
-  (d.sources||[]).forEach(s=>{
-    t+=">>> SOURCE: "+s.name+"\\n";
-    if(s.info) t+="INFO: "+s.info+"\\n";
-    t+="----------------------------------------\\n";
-    (s.records||[]).forEach((r,i)=>{
-      t+="[ RECORD #"+(i+1)+" ]\\n";
-      r.forEach(f=>{ t+=f.k+": "+f.v+"\\n"; });
-      t+="\\n";
-    });
-    t+="\\n";
-  });
-  t+="Developer: ${OWNER}\\n";
-  return t;
-}
-function buildResultHtml(d, ts){
-  let h='<div class="result-head"><div class="result-status"><span style="color:#4ade80">✔</span> Result Found</div><div class="result-actions">';
-  h+='<button type="button" class="act-btn" onclick="copyRes()">📋 Copy</button>';
-  h+='<button type="button" class="act-btn" onclick="dlTxt()">⬇ TXT</button>';
-  h+='<button type="button" class="act-btn" onclick="dlJson()">⬇ JSON</button>';
-  h+='<button type="button" class="act-btn danger" onclick="clearRes()">🗑 Clear</button></div></div>';
-  h+='<div class="result-body">';
-  h+='<span class="lbl">╔═══ SCAN SUMMARY ═══╗</span>\\n';
-  h+='<span class="k">QUERY   :</span> <span class="v">'+esc(d.query)+'</span>\\n';
-  h+='<span class="k">TYPE    :</span> <span class="v">'+esc(d.type)+'</span>\\n';
-  h+='<span class="k">TOTAL   :</span> <span class="v">'+esc(d.total)+' records</span>\\n';
-  h+='<span class="k">SUMMARY :</span> <span class="v">'+esc(d.summary||"")+'</span>\\n';
-  h+='<span class="k">TIME    :</span> <span class="v">'+esc(ts)+'</span>\\n';
-  h+='<span class="lbl">╚════════════════════╝</span>\\n\\n';
-  if(!d.sources || !d.sources.length){ h+='<span style="color:#fca5a5">No records found.</span>'; }
-  else {
-    d.sources.forEach(s=>{
-      h+='<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
-      h+='<span class="lbl">📦 SOURCE: '+esc(s.name)+'</span>\\n';
-      if(s.info) h+='<span class="k">ℹ INFO:</span> <span class="v">'+esc(s.info)+'</span>\\n';
-      h+='<span class="lbl">━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span>\\n';
-      (s.records||[]).forEach((r,i)=>{
-        h+='\\n<span class="lbl">▸ RECORD #'+(i+1)+'</span>\\n';
-        r.forEach(f=>{ h+='  <span class="k">'+esc(f.k)+':</span> <span class="v">'+esc(f.v)+'</span>\\n'; });
-      });
-      h+='\\n';
-    });
-  }
-  h+='<span class="lbl">========================================</span>\\n';
-  h+='<span class="lbl">👨‍💻 Developer: ${OWNER}</span>';
-  h+='</div>';
-  return h;
-}
-function renderResult(d, ts){
-  document.getElementById("resultBox").innerHTML = buildResultHtml(d, ts);
-  document.getElementById("resultWrap").style.display = "block";
-}
-function save(d,ts){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({d,ts})); }catch(e){} }
-function load(){
-  try{
-    const raw=localStorage.getItem(STORAGE_KEY); if(!raw) return;
-    const p=JSON.parse(raw); if(p && p.d){ lastData=p.d; lastTs=p.ts||""; renderResult(lastData,lastTs); }
-  }catch(e){}
-}
-function clearRes(){
-  localStorage.removeItem(STORAGE_KEY); lastData=null; lastTs="";
-  document.getElementById("resultWrap").style.display="none"; setStatus("");
-}
-async function copyRes(){
-  if(!lastData){alert("No result");return;}
-  const txt=buildPlainText(lastData,lastTs);
-  try{ await navigator.clipboard.writeText(txt); setStatus("✅ Full result copied!","ok"); }
-  catch(e){ const ta=document.createElement("textarea"); ta.value=txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); setStatus("✅ Copied!","ok"); }
-}
-function safeName(s){ return String(s).replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,50); }
-function dlTxt(){
-  if(!lastData){alert("No result");return;}
-  const blob=new Blob([buildPlainText(lastData,lastTs)],{type:"text/plain;charset=utf-8"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-  a.download="rajputinfo_"+safeName(lastData.query)+".txt"; a.click(); URL.revokeObjectURL(a.href);
-}
-function dlJson(){
-  if(!lastData){alert("No result");return;}
-  const blob=new Blob([JSON.stringify({timestamp:lastTs,data:lastData},null,2)],{type:"application/json"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-  a.download="rajputinfo_"+safeName(lastData.query)+".json"; a.click(); URL.revokeObjectURL(a.href);
-}
-document.getElementById("toolSelect").addEventListener("change", function(){
-  const params = new URLSearchParams(location.search); params.set("tool", this.value); location.search = params.toString();
-});
-document.getElementById("searchForm").addEventListener("submit", async e=>{
-  e.preventDefault();
-  const q=document.getElementById("query").value.trim();
-  const type=document.getElementById("toolSelect").value;
-  if(!q) return;
-  setStatus("🔎 Searching... Please wait (Render APIs may take 30–60s)...","info");
-  try{
-    const res=await fetch("/api/search",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,type:type})});
-    const data=await res.json();
-    if(!res.ok){
-      updateCredits(data.remaining_credits);
-      setStatus("❌ "+(data.error||"Search failed")+(data.refunded?" ♻️ Credit refunded.":""),"err");
-      return;
-    }
-    updateCredits(data.remaining_credits);
-    lastData=data.data; lastTs=new Date().toLocaleString();
-    save(lastData,lastTs); renderResult(lastData,lastTs);
-    setStatus("✅ Scan complete! Full result saved below.","ok");
-  }catch(err){ setStatus("❌ "+err.message,"err"); }
-});
-load();
-</script>`;
+  return layout({ title: activeTool.name, user, active: "tools", content, needSearch: true });
 }
 
 function logsPage({ user, logs }) {
   const rows = logs.length
     ? logs.map(l => `<div class="log-row">
-        <div class="log-ic">${l.search_type === 'phone' ? '📱' : l.search_type === 'vehicle' ? '🚗' : l.search_type === 'ip' ? '🌐' : l.search_type === 'ifsc' ? '🏦' : '🔍'}</div>
+        <div class="log-ic">${l.search_type === 'phone' ? '📱' : l.search_type === 'vehicle' ? '🚗' : l.search_type === 'ip' ? '🌐' : l.search_type === 'ifsc' ? '🏦' : '✨'}</div>
         <div class="log-main"><div class="log-t">${esc(l.search_type.toUpperCase())} Lookup</div><div class="log-q">${esc(l.query)}</div><div style="font-size:10.5px;color:var(--muted);margin-top:2px">${esc(l.result_summary)}</div></div>
         <div class="log-meta">${esc(l.created_at)}</div>
       </div>`).join("")
@@ -999,7 +1375,7 @@ function accountPage({ user, msg }) {
   const isAdmin = user.role === "admin";
   const premText = isAdmin ? "Owner / Lifetime" : (user.is_premium ? ("Active till " + (user.premium_until || "18-12-2027")) : "Inactive");
   const content = `
-    <div class="card profile-hero">
+    <div class="card magic tilt profile-hero">
       <div class="profile-avatar">👑</div>
       <div class="profile-name">${esc(user.username)}</div>
       <div class="profile-role">💎 ${isAdmin || user.is_premium ? 'Premium User' : 'Standard User'}</div>
@@ -1009,7 +1385,7 @@ function accountPage({ user, msg }) {
       <div class="card-title">👤 Account Details</div>
       <div class="info-list">
         <div class="info-row"><div class="left">🆔 User ID</div><div class="right">#RI${String(user.id).padStart(6,'0')}</div></div>
-        <div class="info-row"><div class="left">🪙 Credits</div><div class="right">${user.credits}</div></div>
+        <div class="info-row"><div class="left">🪙 Credits</div><div class="right credits-val">${user.credits}</div></div>
         <div class="info-row"><div class="left">💎 Premium Status</div><div class="right">${esc(premText)}</div></div>
         <div class="info-row"><div class="left">🛡️ Role</div><div class="right">${esc(user.role.toUpperCase())}</div></div>
       </div>
@@ -1018,7 +1394,7 @@ function accountPage({ user, msg }) {
       <div class="card-title">⚙️ Security</div>
       <form method="post" action="/account/change_password" style="display:flex;flex-direction:column;gap:10px">
         <div><label>NEW PASSWORD</label><input name="new_password" type="password" placeholder="Enter new password" required minlength="4"></div>
-        <button type="submit" class="btn-gold">Update Password</button>
+        <button type="submit" class="btn-gold shine">Update Password</button>
       </form>
     </div>
     <div class="card">
@@ -1035,35 +1411,59 @@ function accountPage({ user, msg }) {
 
 function premiumPage(user) {
   const content = `
-    <div class="hero-card">
-      <div class="hero-crown">👑</div>
-      <div class="hero-title">Upgrade to <span>Premium</span></div>
+    <div class="card magic tilt">
+      <div class="hero-crown-3d">👑</div>
+      <div class="hero-title" style="font-size:22px">Upgrade to <span>Premium</span></div>
       <div class="hero-desc" style="margin-top:6px">Get more features & unlimited access</div>
-      <ul class="feature-list" style="text-align:left;margin-top:12px">
-        <li>Unlimited Searches</li><li>Instant Priority Results</li><li>Priority WhatsApp Support</li><li>Exclusive Tools & Leakosint Access</li><li>No Ads • 100% Private</li>
+      <ul class="feature-list" style="text-align:left;margin-top:8px">
+        <li>Unlimited Searches</li>
+        <li>Instant Priority Results</li>
+        <li>Priority WhatsApp Support</li>
+        <li>Exclusive Tools & Leakosint Access</li>
+        <li>No Ads • 100% Private</li>
       </ul>
     </div>
+
     <div class="card">
       <div class="card-title" style="justify-content:center">💎 Choose Your Plan</div>
-      <div class="plan-grid">
-        <div class="plan-card"><div class="plan-price">₹99</div><div class="plan-dur">1 Month</div></div>
-        <div class="plan-card pop"><div class="plan-pop-tag">Most Popular</div><div class="plan-price">₹499</div><div class="plan-dur">6 Months</div></div>
-        <div class="plan-card"><div class="plan-price">₹999</div><div class="plan-dur">1 Year</div></div>
+      <div class="plan-slider">
+        <a class="plan-card" href="${waLink('DARKNESS - I want Premium 1 Month (₹99)')}" target="_blank">
+          <div class="plan-price">₹99</div>
+          <div class="plan-dur">1 Month</div>
+          <div class="plan-buy">Buy Now →</div>
+        </a>
+        <a class="plan-card pop" href="${waLink('DARKNESS - I want Premium 6 Months (₹499)')}" target="_blank">
+          <div class="plan-pop-tag">Most Popular</div>
+          <div class="plan-price">₹499</div>
+          <div class="plan-dur">6 Months</div>
+          <div class="plan-buy">Buy Now →</div>
+        </a>
+        <a class="plan-card" href="${waLink('DARKNESS - I want Premium 1 Year (₹999)')}" target="_blank">
+          <div class="plan-price">₹999</div>
+          <div class="plan-dur">1 Year</div>
+          <div class="plan-buy">Buy Now →</div>
+        </a>
       </div>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:8px">💎 Buy Premium →</a>
-      <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:10px">🛡️ 100% Secure Payment • Contact Owner on WhatsApp (DARKNESS)</div>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:10px">💎 Buy Premium on WhatsApp</a>
+      <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:10px">🛡️ 100% Secure Payment • Message: DARKNESS</div>
     </div>`;
   return layout({ title: "Premium", user, active: "account", content });
 }
 
 function aboutPage(user) {
   const content = `
-    <div class="card">
+    <div class="card magic tilt">
       <div class="card-title">👑 About Us</div>
-      <p style="font-size:12.5px;color:#d6d6df;line-height:1.7;margin-bottom:12px"><b>RAJPUT INFO</b> is a powerful and reliable Premium OSINT Platform designed to provide accurate, fast, and professional intelligence lookup tools for researchers, security analysts, and verified users.</p>
-      <ul class="feature-list"><li>Trusted by 1L+ Users</li><li>Secure & Reliable Infrastructure</li><li>24/7 WhatsApp Support</li></ul>
-      <div style="text-align:center;margin-top:16px;font-size:13px;font-weight:800;color:var(--gold1)">— Stay Connected —</div>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:10px">📞 Contact Owner on WhatsApp (DARKNESS)</a>
+      <p style="font-size:12.5px;color:#d6d6df;line-height:1.7;margin-bottom:12px">
+        <b>RAJPUT INFO</b> is a powerful and reliable Premium OSINT Platform designed to provide accurate, fast, and professional intelligence lookup tools with a magical experience.
+      </p>
+      <ul class="feature-list">
+        <li>Trusted by 1L+ Users</li>
+        <li>Secure & Reliable Infrastructure</li>
+        <li>24/7 WhatsApp Support</li>
+      </ul>
+      <div style="text-align:center;margin-top:16px;font-size:13px;font-weight:900;color:var(--gold1)">— Stay Connected —</div>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:10px">📞 Contact Owner on WhatsApp (DARKNESS)</a>
       <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:14px">👨‍💻 Developer: ${OWNER}<br>© 2026 RAJPUT INFO • All Rights Reserved</div>
     </div>`;
   return layout({ title: "About", user, active: "account", content });
@@ -1078,8 +1478,9 @@ function adminPage({ user, users, logs, maintenance, msg }) {
   </tr>`).join("");
   const logRows = logs.map(l => `<tr><td>${esc(l.username || "N/A")}</td><td>${esc(l.search_type)}</td><td>${esc(l.query)}</td><td>${esc(l.result_summary)}</td></tr>`).join("");
   const content = `
-    <div class="hero-card" style="border-color:rgba(239,68,68,.5);padding:18px 14px">
-      <div class="hero-title" style="font-size:19px;color:#f87171">👑 ADMIN PANEL</div>
+    <div class="card magic tilt" style="border-color:rgba(239,68,68,.55);text-align:center">
+      <div class="hero-crown-3d" style="font-size:34px">👑</div>
+      <div class="hero-title" style="font-size:20px;color:#f87171">ADMIN PANEL</div>
       <div class="hero-sub" style="margin-bottom:0">OWNER CONTROL CENTER</div>
     </div>
     ${msg ? `<div class="status-msg ok" style="display:block">${esc(msg)}</div>` : ""}
@@ -1098,7 +1499,7 @@ function adminPage({ user, users, logs, maintenance, msg }) {
           <input name="credits" type="number" value="3" min="1" placeholder="Credits" style="flex:1">
           <select name="is_premium" style="flex:1"><option value="0">Standard User</option><option value="1">💎 Premium User</option></select>
         </div>
-        <button type="submit" class="btn-gold">Create User</button>
+        <button type="submit" class="btn-gold shine">Create User</button>
         <button type="button" class="btn-outline" onclick="genCreds()">🎲 Generate Random ID/Pass</button>
       </form>
     </div>
@@ -1107,7 +1508,7 @@ function adminPage({ user, users, logs, maintenance, msg }) {
       <form method="post" action="/admin/add_credits" style="display:flex;gap:8px;flex-wrap:wrap">
         <input name="user_id" type="number" placeholder="User ID" required style="flex:1;min-width:110px">
         <input name="amount" type="number" placeholder="+Credits" required style="flex:1;min-width:110px">
-        <button type="submit" class="btn-gold" style="width:100%">Add Credits</button>
+        <button type="submit" class="btn-gold shine" style="width:100%">Add Credits</button>
       </form>
     </div>
     <div class="card">
