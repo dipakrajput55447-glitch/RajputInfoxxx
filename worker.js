@@ -1,6 +1,6 @@
 // =====================================
 // RAJPUT INFO - PREMIUM OSINT PORTAL
-// Fixed APIs + Fallbacks + Black & Gold UI
+// Fixed: creditsBadge null check + safe UI
 // =====================================
 
 const LEAKOSINT_URL = "https://leakosintapi.com/";
@@ -135,7 +135,7 @@ async function ensureAdmin(env) {
   }
 }
 
-// ============ ROBUST FETCH (60s timeout for Render cold start) ============
+// ============ FETCH ============
 async function fetchJson(url, options = {}, timeoutMs = 30000) {
   try {
     const ctrl = new AbortController();
@@ -333,7 +333,7 @@ function formatLeakosint(data, query) {
   return makeResult(query, "leakosint", "LEAKOSINT DATABASE", records, total + " record(s) found");
 }
 
-// Dedicated parsers based on real curl responses
+// Dedicated parsers
 function formatGst(data, query) {
   if (!data || !data.results) return null;
   const records = [];
@@ -351,7 +351,6 @@ function formatGst(data, query) {
   }
   return records.length ? makeResult(query, "gst", "GST BUSINESS RECORDS", records, records.length + " GST record(s) found") : null;
 }
-
 function formatVehicle(data, query) {
   if (!data || !data.response) return null;
   const resp = data.response;
@@ -367,7 +366,6 @@ function formatVehicle(data, query) {
   if (!fields.length) return null;
   return makeResult(query, "vehicle", "VEHICLE RTO RECORD", [fields], "Vehicle details found");
 }
-
 function formatIfsc(data, query) {
   if (!data) return null;
   const inner = data.data || data;
@@ -375,7 +373,6 @@ function formatIfsc(data, query) {
   const fields = flattenObj(inner, "", true);
   return fields.length ? makeResult(query, "ifsc", "BANK IFSC RECORD", [fields], "Bank IFSC details found") : null;
 }
-
 function formatWeather(data, query) {
   if (!data || !data.data) return null;
   const d = data.data;
@@ -398,7 +395,6 @@ function formatWeather(data, query) {
   fields.push(...flattenObj(d, "Data", true).filter(f => !f.k.startsWith("City") && !f.k.startsWith("Current")));
   return fields.length ? makeResult(query, "weather", "WEATHER REPORT", [fields], "Weather info found") : null;
 }
-
 function formatPincode(data, query) {
   if (!data) return null;
   const records = [];
@@ -416,13 +412,11 @@ function formatPincode(data, query) {
   }
   return records.length ? makeResult(query, "pincode", "PINCODE DIRECTORY", records, records.length + " post office(s) found") : null;
 }
-
 function formatIp(data, query) {
   if (!data) return null;
   const fields = flattenObj(data);
   return fields.length ? makeResult(query, "ip", "IP INTELLIGENCE", [fields], "IP details found") : null;
 }
-
 function formatTruecaller(data, query) {
   if (!data) return null;
   const inner = data.data || data;
@@ -442,7 +436,7 @@ async function performSearch(stype, query, user) {
     if (r.error) return { result: null, error: "Leakosint: " + r.error };
     const res = formatLeakosint(r.data, query);
     if (res) return { result: res };
-    return { result: null, error: "Leakosint: No results found for this query (NumOfResults=0)" };
+    return { result: null, error: "Leakosint: No results found for this query" };
   }
 
   if (stype === "phone") {
@@ -506,7 +500,7 @@ async function performSearch(stype, query, user) {
     const r = await fetchJson(APIS.vehicle.replace("{}", encodeURIComponent(query.toUpperCase())), {}, 25000);
     if (r.error) return { result: null, error: "Vehicle: " + r.error };
     const f = formatVehicle(r.data, query);
-    return f ? { result: f } : { result: null, error: "Vehicle: No records found (use correct format like RJ14CV0002)" };
+    return f ? { result: f } : { result: null, error: "Vehicle: No records found" };
   }
 
   if (stype === "ifsc") {
@@ -520,7 +514,7 @@ async function performSearch(stype, query, user) {
     const r = await fetchJson(APIS.weather.replace("{}", encodeURIComponent(query)), {}, 25000);
     if (r.error) return { result: null, error: "Weather: " + r.error };
     const f = formatWeather(r.data, query);
-    return f ? { result: f } : { result: null, error: "Weather: No records found" };
+    return f ? { result: f } : { result: null, error: "Weather: No records found for " + query };
   }
 
   if (stype === "pincode") {
@@ -548,7 +542,7 @@ async function performSearch(stype, query, user) {
   return { result: null, error: "Unknown tool" };
 }
 
-// ============ CSS (PREMIUM BLACK & GOLD) ============
+// ============ CSS ============
 function commonCss() {
   return `
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -695,7 +689,7 @@ function layout({ title, user, active, content }) {
       <span>RAJPUT <span class="info">INFO</span></span>
     </a>
     <div class="top-right">
-      ${user ? `<span class="pill">💰 ${user.credits}</span>` : `<a href="/login" class="pill" style="text-decoration:none">🔑 Login</a>`}
+      ${user ? `<span class="pill" id="creditsBadge">💰 ${user.credits}</span>` : `<a href="/login" class="pill" style="text-decoration:none">🔑 Login</a>`}
       <button class="menu-btn" onclick="toggleDrawer(true)">☰</button>
     </div>
   </div>
@@ -760,8 +754,7 @@ function homePage(user) {
         <li>24/7 WhatsApp Support</li>
       </ul>
       <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:8px">📞 Contact Owner on WhatsApp</a>
-    </div>
-  `;
+    </div>`;
   return layout({ title: "Home", user, active: "home", content });
 }
 
@@ -870,11 +863,16 @@ let lastData = null, lastTs = "";
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function setStatus(msg, cls){
   const el=document.getElementById("statusBox");
+  if(!el) return;
   if(!msg){el.className="status-msg";el.innerText="";return;}
   el.className="status-msg "+(cls||"info");
   el.innerText=msg;
 }
-function updateCredits(n){ if(n!=null) document.getElementById("creditsBadge").innerText = n; }
+function updateCredits(n){
+  if(n==null) return;
+  const el = document.getElementById("creditsBadge");
+  if(el) el.innerText = "💰 " + n;
+}
 function buildPlainText(d, ts){
   let t="========================================\\nRAJPUT INFO - PREMIUM OSINT REPORT\\n========================================\\n";
   t+="QUERY   : "+d.query+"\\nTYPE    : "+d.type+"\\nTOTAL   : "+d.total+"\\nSUMMARY : "+(d.summary||"")+"\\nTIME    : "+ts+"\\n========================================\\n\\n";
