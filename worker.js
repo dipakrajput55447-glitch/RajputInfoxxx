@@ -1,6 +1,6 @@
 // =====================================
-// RAJPUT INFO - VIP OSINT PORTAL
-// Swipe Zoom UI + Force Logout All + Owner RAJPUT
+// RAJPUT INFO - FAST VIP OSINT PORTAL
+// Swipe Zoom + Optimized Backend
 // =====================================
 
 const LEAKOSINT_URL = "https://leakosintapi.com/";
@@ -34,8 +34,7 @@ function waLink(msg) { return WA_BASE + encodeURIComponent(msg); }
 
 const ADMIN_USERNAME = "RAJPUT";
 const ADMIN_PASSWORD = "RAJPUT123";
-
-const SECRET = "rajput-vip-swipezoom-secret-2026-force-logout-v2";
+const SECRET = "rajput-vip-fast-secret-2026-force-logout-v2";
 const COOKIE_NAME = "session";
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7;
 
@@ -110,7 +109,6 @@ async function getSessionEpoch(env) {
   try {
     const row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'session_epoch'").first();
     if (row && row.value) return String(row.value);
-    await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session_epoch', '2')").run();
     return "2";
   } catch (e) { return "2"; }
 }
@@ -134,30 +132,31 @@ function esc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 }
 
-// ============ DB ============
-async function ensureSchema(env) {
-  try {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, credits INTEGER DEFAULT 3, role TEXT DEFAULT 'user', is_blocked INTEGER DEFAULT 0, is_premium INTEGER DEFAULT 0, premium_until TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY, user_id INTEGER, query TEXT, search_type TEXT DEFAULT 'phone', result_summary TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)").run();
-    await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')").run();
-    await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session_epoch', '2')").run();
-    try { await env.DB.prepare("ALTER TABLE users ADD COLUMN is_premium INTEGER DEFAULT 0").run(); } catch (e) {}
-    try { await env.DB.prepare("ALTER TABLE users ADD COLUMN premium_until TEXT DEFAULT ''").run(); } catch (e) {}
-  } catch (e) {}
-}
-async function ensureAdmin(env) {
-  try {
-    const existing = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(ADMIN_USERNAME).first();
-    if (!existing) {
-      const hash = await hashPassword(ADMIN_PASSWORD);
-      await env.DB.prepare("INSERT INTO users (username, password_hash, credits, role, is_premium, premium_until) VALUES (?,?,?,?,?,?)")
-        .bind(ADMIN_USERNAME, hash, 999999, "admin", 1, "18-12-2027").run();
-    } else {
-      await env.DB.prepare("UPDATE users SET role='admin', is_premium=1 WHERE username=?").bind(ADMIN_USERNAME).run();
-    }
-    await env.DB.prepare("DELETE FROM users WHERE username = 'moridipak'").run();
-  } catch (e) {}
+// ============ FAST DB INIT (ONCE PER ISOLATE) ============
+let _initDone = false;
+let _initPromise = null;
+
+async function ensureInit(env) {
+  if (_initDone) return;
+  if (!_initPromise) {
+    _initPromise = (async () => {
+      try {
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, credits INTEGER DEFAULT 3, role TEXT DEFAULT 'user', is_blocked INTEGER DEFAULT 0, is_premium INTEGER DEFAULT 0, premium_until TEXT DEFAULT '', created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY, user_id INTEGER, query TEXT, search_type TEXT DEFAULT 'phone', result_summary TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+        await env.DB.prepare("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)").run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('maintenance', '0')").run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('session_epoch', '2')").run();
+        const existing = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(ADMIN_USERNAME).first();
+        if (!existing) {
+          const hash = await hashPassword(ADMIN_PASSWORD);
+          await env.DB.prepare("INSERT INTO users (username, password_hash, credits, role, is_premium, premium_until) VALUES (?,?,?,?,?,?)")
+            .bind(ADMIN_USERNAME, hash, 999999, "admin", 1, "18-12-2027").run();
+        }
+      } catch (e) {}
+      _initDone = true;
+    })();
+  }
+  return _initPromise;
 }
 
 // ============ FETCH ============
@@ -182,7 +181,7 @@ async function fetchJson(url, options = {}, timeoutMs = 30000) {
   }
 }
 
-// ============ FORMATTERS ============
+// ============ FORMATTERS (same as before) ============
 function cleanAddress(addr) {
   if (!addr) return "";
   return String(addr).split("!").map(x => x.trim()).filter(Boolean).join(", ");
@@ -254,11 +253,7 @@ function flattenObj(obj, prefix = "", skipCredits = true) {
   return out;
 }
 function makeResult(query, type, title, records, summary) {
-  return {
-    query, type, total: records.length,
-    sources: [{ name: title, info: "", records }],
-    summary: summary || (records.length + " record(s) found")
-  };
+  return { query, type, total: records.length, sources: [{ name: title, info: "", records }], summary: summary || (records.length + " record(s) found") };
 }
 
 function formatPhoneUniversal(data, query) {
@@ -358,9 +353,9 @@ function formatLeakosint(data, query) {
 function formatGst(data, query) {
   if (!data || !data.results) return null;
   const records = [];
-  for (const [provider, pval] of Object.entries(data.results)) {
+  for (const pval of Object.values(data.results)) {
     if (!pval || typeof pval !== "object") continue;
-    for (const [arrKey, arrVal] of Object.entries(pval)) {
+    for (const arrVal of Object.values(pval)) {
       if (Array.isArray(arrVal)) {
         for (const item of arrVal) {
           if (!item || typeof item !== "object") continue;
@@ -382,8 +377,7 @@ function formatVehicle(data, query) {
     if (resp.rtoData.statename) fields.push({ k: "📍 State", v: String(resp.rtoData.statename) });
     if (resp.rtoData.rtoCode) fields.push({ k: "🏷 RTO Code", v: String(resp.rtoData.rtoCode) });
   }
-  const rest = flattenObj(resp, "", true).filter(f => !f.k.startsWith("RtoData"));
-  fields.push(...rest);
+  fields.push(...flattenObj(resp, "", true).filter(f => !f.k.startsWith("RtoData")));
   if (!fields.length) return null;
   return makeResult(query, "vehicle", "VEHICLE RTO RECORD", [fields], "Vehicle details found");
 }
@@ -456,20 +450,13 @@ async function performSearch(stype, query, user) {
     }, 60000);
     if (r.error) return { result: null, error: "Leakosint: " + r.error };
     const res = formatLeakosint(r.data, query);
-    if (res) return { result: res };
-    return { result: null, error: "Leakosint: No results found for this query" };
+    return res ? { result: res } : { result: null, error: "Leakosint: No results found for this query" };
   }
   if (stype === "phone") {
     const r1 = await fetchJson(PHONE_API_NUM2INFO.replace("{}", encodeURIComponent(query)), {}, 25000);
-    if (!r1.error) {
-      const f1 = formatPhoneUniversal(r1.data, query);
-      if (f1) return { result: f1 };
-    }
+    if (!r1.error) { const f1 = formatPhoneUniversal(r1.data, query); if (f1) return { result: f1 }; }
     const r2 = await fetchJson(PHONE_API_DEEP.replace("{}", encodeURIComponent(query)), {}, 25000);
-    if (!r2.error) {
-      const f2 = formatPhoneUniversal(r2.data, query);
-      if (f2) return { result: f2 };
-    }
+    if (!r2.error) { const f2 = formatPhoneUniversal(r2.data, query); if (f2) return { result: f2 }; }
     return { result: null, error: "Phone Lookup: No records found in both APIs" };
   }
   if (stype === "tg_user") {
@@ -551,285 +538,116 @@ async function performSearch(stype, query, user) {
   return { result: null, error: "Unknown tool" };
 }
 
-// ============ CLEAN VIP BLACK & GOLD CSS + SWIPE ZOOM ============
+// ============ FAST LIGHTWEIGHT CSS ============
 function commonCss() {
   return `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-*{margin:0;padding:0;box-sizing:border-box;font-family:'Inter',system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+*{margin:0;padding:0;box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
 :root{
-  --bg:#070709;
-  --card:#13131a;
-  --card2:#191922;
-  --gold1:#f9e498;
-  --gold2:#e5b842;
-  --gold3:#b8860b;
+  --bg:#070709; --card:#13131a; --card2:#191922;
+  --gold1:#f9e498; --gold2:#e5b842; --gold3:#b8860b;
   --gold-grad:linear-gradient(135deg,#f9e498 0%,#e5b842 45%,#b8860b 100%);
-  --border:rgba(229,184,66,0.28);
-  --border-hi:rgba(249,228,152,0.7);
-  --txt:#f3f3f5;
-  --muted:#9b9ba6;
-  --green:#22c55e;
-  --red:#ef4444;
+  --border:rgba(229,184,66,0.28); --border-hi:rgba(249,228,152,0.7);
+  --txt:#f3f3f5; --muted:#9b9ba6; --green:#22c55e; --red:#ef4444;
 }
-html,body{min-height:100vh;background:var(--bg);color:var(--txt);overflow-x:hidden}
-body{
-  padding-bottom:82px;
-  background-image:
-    radial-gradient(circle at 50% -10%, rgba(229,184,66,0.18), transparent 45%),
-    radial-gradient(circle at 85% 20%, rgba(229,184,66,0.07), transparent 35%),
-    linear-gradient(180deg,#070709 0%,#0c0c10 55%,#070709 100%);
-  background-attachment:fixed;
-}
-@keyframes floatCrown{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.06)}}
-@keyframes shineSweep{0%{transform:translateX(-140%) skewX(-18deg)}45%,100%{transform:translateX(240%) skewX(-18deg)}}
-@keyframes cardIn{0%{opacity:0;transform:translateY(22px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes unfoldIn{0%{opacity:0;transform:translateY(-14px) scale(.95)}100%{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes iconBounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+html,body{min-height:100vh;background:#070709;color:var(--txt);overflow-x:hidden}
+body{padding-bottom:80px;background-image:radial-gradient(circle at 50% -10%, rgba(229,184,66,0.14), transparent 45%);background-attachment:fixed}
+.app-shell{max-width:500px;margin:0 auto;min-height:100vh;position:relative;padding:0 14px 90px}
+@media(min-width:900px){.app-shell{max-width:1060px;padding:0 24px 90px}}
 
-.app-shell{max-width:500px;margin:0 auto;min-height:100vh;position:relative;padding:0 14px 92px}
-@media(min-width:900px){.app-shell{max-width:1060px;padding:0 24px 92px}}
-
-/* HEADER */
-.top-header{
-  position:sticky;top:0;z-index:40;
-  display:flex;align-items:center;justify-content:space-between;
-  padding:12px 14px;margin:0 -14px 14px;
-  background:rgba(7,7,9,0.88);
-  backdrop-filter:blur(14px);
-  border-bottom:1px solid rgba(229,184,66,0.24);
-}
+/* HEADER (no blur) */
+.top-header{position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;padding:12px 14px;margin:0 -14px 14px;background:#09090d;border-bottom:1px solid rgba(229,184,66,0.24)}
 @media(min-width:900px){.top-header{margin:0 -24px 18px;padding:14px 24px}}
 .brand{display:flex;align-items:center;gap:9px;text-decoration:none;color:#fff;font-weight:900;font-size:17px;letter-spacing:.8px}
-.brand .crown{font-size:21px;display:inline-block;animation:floatCrown 3.4s ease-in-out infinite;filter:drop-shadow(0 0 8px rgba(229,184,66,.7))}
+.brand .crown{font-size:21px}
 .brand .info{color:#ef4444}
 .top-right{display:flex;align-items:center;gap:8px}
-.pill{
-  display:inline-flex;align-items:center;gap:5px;
-  padding:6px 12px;border-radius:999px;font-size:11.5px;font-weight:800;
-  background:rgba(229,184,66,0.14);border:1px solid var(--border-hi);color:var(--gold1);
-  box-shadow:0 0 14px rgba(229,184,66,.2);
-}
-.menu-btn{
-  width:38px;height:38px;border-radius:11px;border:1px solid var(--border);
-  background:rgba(229,184,66,0.09);color:var(--gold1);font-size:18px;
-  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:.18s;
-}
-.menu-btn:active{transform:scale(.92)}
+.pill{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;font-size:11.5px;font-weight:800;background:rgba(229,184,66,0.14);border:1px solid var(--border-hi);color:var(--gold1)}
+.menu-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--border);background:rgba(229,184,66,0.09);color:var(--gold1);font-size:18px;display:flex;align-items:center;justify-content:center;cursor:pointer}
 
-/* CARD */
-.card,.panel{
-  position:relative;
-  background:linear-gradient(160deg,rgba(21,21,29,.88),rgba(12,12,17,.94));
-  border:1px solid var(--border);
-  border-radius:18px;padding:17px;margin-bottom:15px;
-  box-shadow:0 14px 34px rgba(0,0,0,.52), inset 0 1px 0 rgba(255,255,255,.04);
-  backdrop-filter:blur(10px);
-  overflow:hidden;
-  animation:cardIn .45s cubic-bezier(.2,.85,.3,1.05) backwards;
-  transition:transform .2s ease, box-shadow .22s ease, border-color .22s ease;
-  transform-style:preserve-3d;
-}
-.card::after{
-  content:"";position:absolute;top:0;left:10%;right:10%;height:1px;
-  background:linear-gradient(90deg,transparent,var(--gold1),transparent);opacity:.75;
-}
-.card.magic::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(115deg,transparent 34%,rgba(249,228,152,.12) 48%,transparent 64%);
-  transform:translateX(-140%) skewX(-18deg);
-  animation:shineSweep 5.5s ease-in-out infinite;
-}
-.card.tilt:hover{
-  box-shadow:0 20px 44px rgba(0,0,0,.68),0 0 30px rgba(229,184,66,.2);
-  border-color:var(--border-hi);
-}
-.card-title{
-  font-size:14px;font-weight:800;color:var(--gold1);margin-bottom:12px;
-  display:flex;align-items:center;gap:7px;letter-spacing:.4px;
-}
+/* CARDS (no blur / no infinite animation) */
+.card,.panel{position:relative;background:#13131a;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 8px 18px rgba(0,0,0,.4);overflow:hidden}
+.card-title{font-size:14px;font-weight:800;color:var(--gold1);margin-bottom:12px;display:flex;align-items:center;gap:7px;letter-spacing:.4px}
 .tool-sub{font-size:11.5px;color:var(--muted);margin:-6px 0 13px;line-height:1.5}
 
-/* SWIPE ZOOM HERO SLIDER */
-.hero-slider{
-  position:relative;height:415px;margin-bottom:18px;
-  overflow:hidden;touch-action:pan-y;
-}
-.hero-slide{
-  position:absolute;inset:0;border-radius:22px;padding:22px 16px 36px;text-align:center;
-  background:linear-gradient(160deg,rgba(32,26,12,.94) 0%,rgba(16,15,22,.96) 55%,rgba(9,9,13,.98) 100%);
-  border:1px solid var(--border-hi);
-  box-shadow:0 22px 55px rgba(0,0,0,.68),0 0 38px rgba(229,184,66,.14);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  transition:transform .55s cubic-bezier(.22,.9,.3,1.12), opacity .45s ease, filter .45s ease;
-  will-change:transform;
-}
-.hero-slide::before{
-  content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(circle at 50% 0%, rgba(249,228,152,.22), transparent 58%);
-}
-.hero-slide.right{
-  transform:translateX(42%) scale(0.78);
-  opacity:0.28;filter:blur(2px);pointer-events:none;z-index:1;
-}
-.hero-slide.left{
-  transform:translateX(-42%) scale(0.78);
-  opacity:0.28;filter:blur(2px);pointer-events:none;z-index:1;
-}
-.hero-slide.active{
-  transform:translateX(0) scale(1.06);
-  opacity:1;filter:blur(0);pointer-events:auto;z-index:3;
-}
-.hero-crown-3d{
-  font-size:46px;line-height:1;margin-bottom:6px;display:inline-block;
-  animation:floatCrown 3.2s ease-in-out infinite;
-  filter:drop-shadow(0 8px 20px rgba(229,184,66,.7));
-}
-.hero-title{font-size:25px;font-weight:900;letter-spacing:1.4px}
+/* SWIPE ZOOM HERO SLIDER (lightweight) */
+.hero-slider{position:relative;height:390px;margin-bottom:16px;overflow:hidden;touch-action:pan-y}
+.hero-slide{position:absolute;inset:0;border-radius:20px;padding:20px 16px 34px;text-align:center;background:linear-gradient(160deg,#1c170c 0%,#121118 55%,#09090d 100%);border:1px solid var(--border-hi);box-shadow:0 12px 26px rgba(0,0,0,.55);display:flex;flex-direction:column;align-items:center;justify-content:center;transition:transform .32s ease, opacity .32s ease;will-change:transform,opacity}
+.hero-slide.left{transform:translateX(-38%) scale(0.84);opacity:0.25;pointer-events:none;z-index:1}
+.hero-slide.right{transform:translateX(38%) scale(0.84);opacity:0.25;pointer-events:none;z-index:1}
+.hero-slide.active{transform:translateX(0) scale(1.04);opacity:1;pointer-events:auto;z-index:3}
+.hero-crown-3d{font-size:42px;line-height:1;margin-bottom:6px}
+.hero-title{font-size:24px;font-weight:900;letter-spacing:1.2px}
 .hero-title span{color:#ef4444}
-.hero-sub{font-size:10.5px;letter-spacing:3px;color:var(--gold2);margin:6px 0 10px;font-weight:800}
+.hero-sub{font-size:10.5px;letter-spacing:2px;color:var(--gold2);margin:6px 0 10px;font-weight:800}
 .hero-tag{font-size:14px;font-weight:800;color:#fff;margin-bottom:4px}
 .hero-tag span{color:var(--gold2)}
-.hero-desc{font-size:12px;color:var(--muted);margin-bottom:14px;line-height:1.5}
-.hero-slide .btn-gold{width:auto;min-width:215px;padding:13px 24px}
-.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;width:100%}
-.stat-box{
-  background:rgba(10,10,14,0.74);border:1px solid rgba(229,184,66,0.24);
-  border-radius:12px;padding:10px 6px;text-align:center;transition:.2s;
-}
-.stat-box:hover{transform:translateY(-3px) scale(1.04);border-color:var(--gold2)}
+.hero-desc{font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.45}
+.hero-slide .btn-gold{width:auto;min-width:210px;padding:12px 22px}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;width:100%}
+.stat-box{background:#0d0d12;border:1px solid rgba(229,184,66,0.24);border-radius:12px;padding:9px 6px;text-align:center}
 .stat-box .ic{font-size:16px;margin-bottom:2px}
 .stat-box .val{font-size:13px;font-weight:900;color:var(--gold1)}
 .stat-box .lbl{font-size:10px;color:var(--muted);margin-top:2px}
 .slider-dots{position:absolute;bottom:8px;left:0;right:0;display:flex;justify-content:center;gap:7px;z-index:6}
-.slider-dot{width:8px;height:8px;border-radius:99px;background:rgba(255,255,255,.25);cursor:pointer;transition:.25s}
-.slider-dot.active{width:24px;background:var(--gold-grad);box-shadow:0 0 10px rgba(229,184,66,.75)}
+.slider-dot{width:8px;height:8px;border-radius:99px;background:rgba(255,255,255,.25);cursor:pointer}
+.slider-dot.active{width:22px;background:var(--gold-grad)}
 
-/* BUTTONS */
-.btn-gold{
-  position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;padding:14px 18px;border:none;border-radius:13px;cursor:pointer;text-decoration:none;
-  background:var(--gold-grad);color:#161003;font-weight:900;font-size:14px;
-  box-shadow:0 10px 26px rgba(229,184,66,.34);transition:.2s;
-}
-.btn-gold.shine::after{
-  content:"";position:absolute;top:0;left:0;width:45%;height:100%;
-  background:linear-gradient(115deg,transparent,rgba(255,255,255,.55),transparent);
-  transform:translateX(-140%) skewX(-18deg);animation:shineSweep 4.2s ease-in-out infinite;
-}
-.btn-gold:hover{transform:translateY(-2px);filter:brightness(1.06)}
-.btn-gold:active{transform:scale(.97)}
-.btn-outline{
-  display:flex;align-items:center;justify-content:center;gap:8px;
-  width:100%;padding:13px 18px;border-radius:13px;cursor:pointer;text-decoration:none;
-  background:rgba(255,255,255,0.03);border:1px solid var(--border);
-  color:var(--gold1);font-weight:700;font-size:13.5px;margin-top:10px;transition:.2s;
-}
-.btn-outline:hover{background:rgba(229,184,66,.12);border-color:var(--border-hi);transform:translateY(-1px)}
+/* BUTTONS (no infinite shine animation) */
+.btn-gold{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 18px;border:none;border-radius:12px;cursor:pointer;text-decoration:none;background:var(--gold-grad);color:#161003;font-weight:900;font-size:14px;box-shadow:0 6px 16px rgba(229,184,66,.28)}
+.btn-gold:active{transform:scale(.98)}
+.btn-outline{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:12px 18px;border-radius:12px;cursor:pointer;text-decoration:none;background:#111118;border:1px solid var(--border);color:var(--gold1);font-weight:700;font-size:13.5px;margin-top:10px}
+.btn-outline:active{background:#1b1b26}
 
 /* DASHBOARD */
 .welcome-row{display:flex;align-items:center;gap:12px;margin-bottom:14px}
-.avatar-ring{
-  width:54px;height:54px;border-radius:50%;display:flex;align-items:center;justify-content:center;
-  background:radial-gradient(circle,#2a2210,#110f0a);border:2px solid var(--gold2);font-size:24px;flex-shrink:0;
-  box-shadow:0 0 20px rgba(229,184,66,.35);animation:floatCrown 4s ease-in-out infinite;
-}
+.avatar-ring{width:52px;height:52px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#211b0e;border:2px solid var(--gold2);font-size:23px;flex-shrink:0}
 .welcome-name{font-size:15px;font-weight:800;color:#fff;display:flex;align-items:center;gap:6px}
-.dot-green{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;box-shadow:0 0 8px var(--green)}
-.prem-tag{
-  display:inline-block;padding:3px 10px;border-radius:999px;
-  background:var(--gold-grad);color:#150f03;font-size:10.5px;font-weight:900;margin-top:5px;
-}
+.dot-green{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+.prem-tag{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--gold-grad);color:#150f03;font-size:10.5px;font-weight:900;margin-top:5px}
 .two-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
-.mini-stat{
-  background:linear-gradient(145deg,#17161f,#101015);border:1px solid var(--border);
-  border-radius:14px;padding:13px;display:flex;align-items:center;gap:10px;transition:.2s;
-}
-.mini-stat:hover{transform:translateY(-2px);border-color:var(--gold2)}
-.mini-stat .ic{font-size:22px}
+.mini-stat{background:#15151d;border:1px solid var(--border);border-radius:13px;padding:12px;display:flex;align-items:center;gap:10px}
+.mini-stat .ic{font-size:21px}
 .mini-stat .t{font-size:10.5px;color:var(--muted)}
 .mini-stat .v{font-size:15px;font-weight:900;color:var(--gold1);margin-top:1px}
 .mini-stat .v.green{color:var(--green)}
 
-/* SWIPE ZOOM CAROUSEL (Tools & Plans) */
-.zoom-slider{
-  display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;
-  padding:12px 24px 14px;scrollbar-width:none;-webkit-overflow-scrolling:touch;
-  align-items:center;
-}
+/* SWIPE ZOOM CAROUSEL (hardware accelerated scale/opacity only) */
+.zoom-slider{position:relative;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 24px 14px;scrollbar-width:none;-webkit-overflow-scrolling:touch;align-items:center}
 .zoom-slider::-webkit-scrollbar{display:none}
-.zoom-item{
-  flex:0 0 118px;scroll-snap-align:center;
-  transform:scale(0.82);opacity:0.55;filter:blur(1px);
-  transition:transform .25s ease-out, opacity .25s ease-out, filter .25s ease-out, border-color .2s;
-  will-change:transform;
-}
-.zoom-item.near{
-  transform:scale(0.95);opacity:0.85;filter:blur(0);
-}
-.zoom-item.center{
-  transform:scale(1.12);opacity:1;filter:blur(0);
-  border-color:var(--gold1) !important;
-  box-shadow:0 0 26px rgba(229,184,66,.35),0 12px 26px rgba(0,0,0,.55) !important;
-  z-index:3;
-}
+.zoom-item{flex:0 0 118px;scroll-snap-align:center;transform:scale(0.85);opacity:0.6;transition:transform .18s ease-out,opacity .18s ease-out,border-color .18s ease;will-change:transform,opacity}
+.zoom-item.near{transform:scale(0.95);opacity:0.85}
+.zoom-item.center{transform:scale(1.12);opacity:1;border-color:var(--gold1) !important;box-shadow:0 6px 18px rgba(229,184,66,.35) !important;z-index:3}
 
 /* Tool Tile */
-.tool-tile{
-  display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
-  padding:15px 6px;border-radius:16px;text-decoration:none;color:#fff;
-  background:linear-gradient(160deg,#1b1a24 0%,#101016 100%);
-  border:1px solid rgba(229,184,66,0.24);position:relative;overflow:hidden;
-  box-shadow:0 10px 22px rgba(0,0,0,.45);transition:border-color .2s, box-shadow .2s;
-}
-.tool-tile .ic{font-size:24px;margin-bottom:7px;filter:drop-shadow(0 4px 10px rgba(229,184,66,.3))}
+.tool-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:14px 6px;border-radius:15px;text-decoration:none;color:#fff;background:#171720;border:1px solid rgba(229,184,66,0.24);position:relative;overflow:hidden;box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.tool-tile .ic{font-size:23px;margin-bottom:6px}
 .tool-tile .nm{font-size:10.5px;font-weight:800;color:#ececf0;line-height:1.25}
 .tool-tile .badge{position:absolute;top:6px;right:6px;font-size:8px;padding:2px 6px;border-radius:6px;background:var(--gold-grad);color:#140f02;font-weight:900}
 
 /* Tools Grid */
-.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.tool-card{
-  display:flex;flex-direction:column;gap:6px;padding:15px;border-radius:16px;text-decoration:none;color:#fff;
-  background:linear-gradient(155deg,#1b1a24,#101016);border:1px solid rgba(229,184,66,.24);
-  transition:transform .18s ease, box-shadow .22s;box-shadow:0 12px 26px rgba(0,0,0,.45);
-}
-.tool-card:hover{border-color:var(--gold2);transform:translateY(-3px) scale(1.02);box-shadow:0 0 24px rgba(229,184,66,.22)}
-.tool-card .ic{font-size:26px}
+.tool-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px}
+.tool-card{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:15px;text-decoration:none;color:#fff;background:#171720;border:1px solid rgba(229,184,66,.24);box-shadow:0 6px 14px rgba(0,0,0,.4)}
+.tool-card:active{background:#1f1f2c}
+.tool-card .ic{font-size:25px}
 .tool-card .nm{font-size:13px;font-weight:800;color:#fff}
 .tool-card .ds{font-size:11px;color:var(--muted);line-height:1.4}
 .tool-card .go{margin-top:4px;font-size:11px;font-weight:800;color:var(--gold1)}
 
 /* Inputs */
-input,select,textarea{
-  width:100%;padding:13px 14px;border-radius:13px;
-  border:1px solid rgba(229,184,66,0.3);background:#0a0a10;color:#fff;
-  font-size:13.5px;outline:none;font-family:inherit;transition:.2s;
-}
-input:focus,select:focus{border-color:var(--gold1);box-shadow:0 0 0 3px rgba(229,184,66,.16)}
-label{display:block;font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:6px;letter-spacing:.4px}
+input,select,textarea{width:100%;padding:12px 13px;border-radius:12px;border:1px solid rgba(229,184,66,0.3);background:#0a0a10;color:#fff;font-size:13.5px;outline:none;font-family:inherit}
+input:focus,select:focus{border-color:var(--gold1)}
+label{display:block;font-size:11.5px;color:var(--gold2);font-weight:800;margin-bottom:6px}
 
 /* Result */
 .result-wrap{margin-top:14px;display:none}
-.result-box{
-  background:linear-gradient(180deg,#111217,#0a0b10);
-  border:1px solid var(--gold2);border-radius:18px;overflow:hidden;
-  box-shadow:0 0 30px rgba(229,184,66,.16),0 18px 40px rgba(0,0,0,.6);
-  animation:unfoldIn .45s cubic-bezier(.2,.85,.3,1.05) both;transform-origin:top center;
-}
-.result-head{
-  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
-  padding:12px 14px;background:linear-gradient(90deg,rgba(229,184,66,.2),rgba(229,184,66,.05));
-  border-bottom:1px solid rgba(229,184,66,.3);
-}
+.result-box{background:#0e0f14;border:1px solid var(--gold2);border-radius:16px;overflow:hidden;box-shadow:0 10px 26px rgba(0,0,0,.55)}
+.result-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:11px 13px;background:#1b170c;border-bottom:1px solid rgba(229,184,66,.3)}
 .result-status{display:flex;align-items:center;gap:8px;font-weight:900;font-size:13px;color:var(--gold1)}
 .result-actions{display:flex;gap:6px;flex-wrap:wrap}
-.act-btn{padding:7px 11px;border-radius:9px;border:1px solid rgba(229,184,66,.35);background:#17161d;color:var(--gold1);font-size:11.5px;font-weight:700;cursor:pointer;transition:.15s}
-.act-btn:hover{background:rgba(229,184,66,.2);transform:translateY(-1px)}
+.act-btn{padding:7px 10px;border-radius:8px;border:1px solid rgba(229,184,66,.35);background:#17161d;color:var(--gold1);font-size:11.5px;font-weight:700;cursor:pointer}
+.act-btn:active{background:#262433}
 .act-btn.danger{border-color:rgba(239,68,68,.45);color:#fca5a5}
-.result-body{
-  padding:15px;font-size:12.5px;line-height:1.7;color:#e4e4ea;
-  white-space:pre-wrap;word-break:break-word;max-height:65vh;overflow:auto;
-  font-family:'Courier New',monospace;
-}
+.result-body{padding:14px;font-size:12.5px;line-height:1.65;color:#e4e4ea;white-space:pre-wrap;word-break:break-word;max-height:65vh;overflow:auto;font-family:'Courier New',monospace;-webkit-overflow-scrolling:touch}
 .result-body::-webkit-scrollbar{width:6px}
 .result-body::-webkit-scrollbar-thumb{background:var(--gold3);border-radius:4px}
 .k{color:var(--gold1);font-weight:800}
@@ -837,89 +655,61 @@ label{display:block;font-size:11.5px;color:var(--gold2);font-weight:800;margin-b
 .lbl{color:var(--gold2);font-weight:900}
 
 /* Logs / Info */
-.log-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.log-row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.06)}
 .log-row:last-child{border-bottom:none}
-.log-ic{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(229,184,66,0.12);border:1px solid rgba(229,184,66,0.28);font-size:17px;flex-shrink:0}
+.log-ic{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#1a160b;border:1px solid rgba(229,184,66,0.28);font-size:16px;flex-shrink:0}
 .log-main{flex:1;min-width:0}
 .log-t{font-size:12.5px;font-weight:800;color:#fff}
 .log-q{font-size:11.5px;color:var(--gold1);word-break:break-all}
 .log-meta{font-size:10.5px;color:var(--muted);white-space:nowrap;text-align:right}
 .info-list{display:flex;flex-direction:column;gap:8px}
-.info-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 13px;border-radius:12px;background:#101016;border:1px solid rgba(229,184,66,.16);font-size:12.5px;transition:.18s}
-.info-row:hover{border-color:var(--gold2);transform:translateX(3px)}
+.info-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;border-radius:12px;background:#101016;border:1px solid rgba(229,184,66,.16);font-size:12.5px;text-decoration:none;color:inherit}
 .info-row .left{display:flex;align-items:center;gap:9px;color:#d6d6df}
 .info-row .right{font-weight:800;color:var(--gold1);text-align:right}
-.profile-hero{text-align:center;padding:18px 10px}
-.profile-avatar{
-  width:78px;height:78px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:34px;
-  background:radial-gradient(circle,#2b2310,#110f0a);border:2px solid var(--gold2);box-shadow:0 0 24px rgba(229,184,66,.35);
-  animation:floatCrown 4s ease-in-out infinite;
-}
+.profile-hero{text-align:center;padding:16px 10px}
+.profile-avatar{width:74px;height:74px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;font-size:32px;background:#211b0e;border:2px solid var(--gold2)}
 .profile-name{font-size:18px;font-weight:900;color:#fff}
 .profile-role{font-size:12px;color:var(--gold2);font-weight:800;margin-top:2px}
 
-/* Premium Plans Zoom Slider */
-.plan-card{
-  flex:0 0 205px;scroll-snap-align:center;text-decoration:none;color:#fff;position:relative;
-  padding:18px 12px;border-radius:18px;text-align:center;
-  background:linear-gradient(165deg,#17161e,#0f0f15);border:1px solid rgba(229,184,66,.26);
-  box-shadow:0 14px 30px rgba(0,0,0,.5);
-}
-.plan-card.pop{border:1.5px solid var(--gold1);background:linear-gradient(180deg,#251f0e,#121117)}
+/* Premium Plans */
+.plan-card{flex:0 0 200px;scroll-snap-align:center;text-decoration:none;color:#fff;position:relative;padding:16px 12px;border-radius:16px;text-align:center;background:#17161e;border:1px solid rgba(229,184,66,.26);box-shadow:0 8px 18px rgba(0,0,0,.45)}
+.plan-card.pop{border:1.5px solid var(--gold1);background:#211b0e}
 .plan-pop-tag{position:absolute;top:-11px;left:50%;transform:translateX(-50%);padding:3px 10px;border-radius:999px;background:var(--gold-grad);color:#140f02;font-size:9px;font-weight:900;white-space:nowrap}
-.plan-price{font-size:24px;font-weight:900;color:var(--gold1);margin-top:4px}
+.plan-price{font-size:23px;font-weight:900;color:var(--gold1);margin-top:4px}
 .plan-dur{font-size:11.5px;color:var(--muted);margin-top:3px}
 .plan-buy{margin-top:12px;padding:10px;border-radius:11px;background:var(--gold-grad);color:#140f02;font-weight:900;font-size:12.5px}
 @media(min-width:720px){
   .zoom-slider.plans{display:grid;grid-template-columns:repeat(3,1fr);overflow:visible;padding:16px 0}
-  .zoom-slider.plans .zoom-item{flex:auto;transform:none !important;opacity:1 !important;filter:none !important}
+  .zoom-slider.plans .zoom-item{flex:auto;transform:none !important;opacity:1 !important}
 }
 .feature-list{list-style:none;margin:12px 0}
 .feature-list li{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;color:#dcdce4}
 .feature-list li::before{content:"✦";color:var(--gold2);font-weight:900}
 
 /* Bottom Nav */
-.bottom-nav{
-  position:fixed;bottom:0;left:0;right:0;z-index:50;
-  background:rgba(8,8,12,0.94);backdrop-filter:blur(16px);
-  border-top:1px solid rgba(229,184,66,.28);
-  display:flex;justify-content:space-around;align-items:center;
-  padding:8px 8px calc(8px + env(safe-area-inset-bottom));
-  box-shadow:0 -10px 28px rgba(0,0,0,.5);
-}
-.nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--muted);font-size:10.5px;font-weight:800;padding:5px 12px;border-radius:12px;transition:.2s}
+.bottom-nav{position:fixed;bottom:0;left:0;right:0;z-index:50;background:#09090d;border-top:1px solid rgba(229,184,66,.28);display:flex;justify-content:space-around;align-items:center;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+.nav-item{display:flex;flex-direction:column;align-items:center;gap:3px;text-decoration:none;color:var(--muted);font-size:10.5px;font-weight:800;padding:5px 12px;border-radius:12px}
 .nav-item .ic{font-size:19px}
 .nav-item.active{color:var(--gold1);background:rgba(229,184,66,.1)}
-.nav-item.active .ic{animation:iconBounce 1.8s ease-in-out infinite;filter:drop-shadow(0 0 7px rgba(229,184,66,.75))}
 
 /* Drawer */
-.drawer-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.72);backdrop-filter:blur(4px);display:none}
+.drawer-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.7);display:none}
 .drawer-bg.open{display:block}
-.drawer{
-  position:fixed;top:0;right:0;bottom:0;width:278px;max-width:84%;z-index:90;
-  background:linear-gradient(180deg,#0f0f16,#09090e);
-  border-left:1px solid var(--border-hi);padding:22px 16px;overflow-y:auto;
-  transform:translateX(100%);transition:transform .28s ease;
-  box-shadow:-18px 0 46px rgba(0,0,0,.7);
-}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:275px;max-width:84%;z-index:90;background:#0f0f16;border-left:1px solid var(--border-hi);padding:22px 16px;overflow-y:auto;transform:translateX(100%);transition:transform .22s ease}
 .drawer.open{transform:translateX(0)}
 .drawer h3{font-size:14px;color:var(--gold1);margin-bottom:14px;letter-spacing:1px}
-.drawer a{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;text-decoration:none;color:#e4e4ec;font-size:13px;font-weight:700;margin-bottom:5px;transition:.18s}
-.drawer a:hover{background:rgba(229,184,66,.14);color:var(--gold1);transform:translateX(4px)}
+.drawer a{display:flex;align-items:center;gap:10px;padding:12px;border-radius:12px;text-decoration:none;color:#e4e4ec;font-size:13px;font-weight:700;margin-bottom:5px}
+.drawer a:active{background:#1b1b26}
 .drawer a.logout{color:#f87171;margin-top:10px;border-top:1px solid rgba(255,255,255,.08);padding-top:14px}
 
 /* Status */
-.status-msg{padding:12px 15px;border-radius:13px;font-size:12.5px;font-weight:700;margin-bottom:12px;display:none;white-space:pre-wrap;word-break:break-word}
-.status-msg.err{display:block;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.5);color:#fca5a5}
-.status-msg.ok{display:block;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.5);color:#86efac}
-.status-msg.info{display:block;background:rgba(229,184,66,.12);border:1px solid rgba(229,184,66,.45);color:var(--gold1)}
+.status-msg{padding:11px 14px;border-radius:12px;font-size:12.5px;font-weight:700;margin-bottom:12px;display:none;white-space:pre-wrap;word-break:break-word}
+.status-msg.err{display:block;background:#2a1111;border:1px solid rgba(239,68,68,.5);color:#fca5a5}
+.status-msg.ok{display:block;background:#102218;border:1px solid rgba(34,197,94,.5);color:#86efac}
+.status-msg.info{display:block;background:#1f1a0d;border:1px solid rgba(229,184,66,.45);color:var(--gold1)}
 
 .footer-note{text-align:center;font-size:11px;color:#6b6b78;padding:16px 0 8px}
-.wa-float{
-  position:fixed;right:14px;bottom:86px;z-index:45;padding:11px 15px;border-radius:999px;
-  background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;font-weight:900;font-size:11.5px;text-decoration:none;
-  box-shadow:0 8px 22px rgba(37,211,102,.5);
-}
+.wa-float{position:fixed;right:14px;bottom:86px;z-index:45;padding:10px 14px;border-radius:999px;background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;font-weight:900;font-size:11.5px;text-decoration:none;box-shadow:0 6px 16px rgba(37,211,102,.45)}
 table{width:100%;border-collapse:collapse;font-size:12px}
 th,td{padding:8px;text-align:left;border-bottom:1px solid rgba(229,184,66,.18);word-break:break-word}
 th{color:var(--gold1);font-weight:800}
@@ -928,7 +718,7 @@ th{color:var(--gold1);font-weight:800}
 `;
 }
 
-// ============ CLIENT CORE SCRIPT ============
+// ============ CLIENT CORE SCRIPT (FAST) ============
 function coreScript(userId, includeSearch) {
   const searchPart = includeSearch ? `
 let lastData = null, lastTs = "", STORAGE_KEY = "rajput_vip_res_";
@@ -1006,9 +796,6 @@ function renderResult(d, ts){
   if(!wrap || !box) return;
   box.innerHTML = buildResultHtml(d, ts);
   wrap.style.display = "block";
-  box.style.animation = "none";
-  void box.offsetWidth;
-  box.style.animation = "";
 }
 function saveRes(d, ts){ try{ localStorage.setItem(STORAGE_KEY, JSON.stringify({d: d, ts: ts})); }catch(e){} }
 function loadRes(){
@@ -1078,7 +865,7 @@ function initSearchForm(){
     const q = qEl.value.trim();
     const type = toolSel ? toolSel.value : (form.dataset.type || "phone");
     if(!q) return;
-    setStatus("🔎 Searching... Please wait (Render APIs may take 30–60s)...", "info");
+    setStatus("🔎 Searching... Please wait...", "info");
     try{
       const res = await fetch("/api/search", {
         method: "POST",
@@ -1121,7 +908,6 @@ function updateCredits(n){
   document.querySelectorAll('.credits-val').forEach(function(el){ el.innerText = n; });
 }
 
-/* HERO SWIPE ZOOM SLIDER */
 function initHeroSlider(){
   const slider = document.getElementById('heroSlider');
   if(!slider) return;
@@ -1129,7 +915,6 @@ function initHeroSlider(){
   const dots = Array.prototype.slice.call(slider.querySelectorAll('.slider-dot'));
   if(!slides.length) return;
   let idx = 0, timer = null;
-
   function show(i){
     idx = (i + slides.length) % slides.length;
     slides.forEach(function(s, k){
@@ -1142,20 +927,12 @@ function initHeroSlider(){
     dots.forEach(function(d, k){ d.classList.toggle('active', k === idx); });
   }
   function next(){ show(idx + 1); }
-  function start(){ stop(); timer = setInterval(next, 4500); }
+  function start(){ stop(); timer = setInterval(next, 5500); }
   function stop(){ if(timer){ clearInterval(timer); timer = null; } }
-
-  dots.forEach(function(d, k){
-    d.addEventListener('click', function(){ show(k); start(); });
-  });
-
+  dots.forEach(function(d, k){ d.addEventListener('click', function(){ show(k); start(); }); });
   let startX = null, startY = null;
   slider.addEventListener('touchstart', function(e){
-    if(e.touches && e.touches[0]){
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      stop();
-    }
+    if(e.touches && e.touches[0]){ startX = e.touches[0].clientX; startY = e.touches[0].clientY; stop(); }
   }, {passive: true});
   slider.addEventListener('touchend', function(e){
     if(startX == null) return;
@@ -1164,47 +941,40 @@ function initHeroSlider(){
     if(Math.abs(dx) > 35 && Math.abs(dx) > Math.abs(dy)){
       show(idx + (dx < 0 ? 1 : -1));
     }
-    start();
-    startX = null; startY = null;
+    start(); startX = null; startY = null;
   }, {passive: true});
-
-  slider.addEventListener('mouseenter', stop);
-  slider.addEventListener('mouseleave', start);
-
   show(0);
   start();
 }
 
-/* SWIPE ZOOM CAROUSELS (Tools & Plans) */
 function initZoomCarousels(){
   const sliders = document.querySelectorAll('.zoom-slider');
   sliders.forEach(function(slider){
     const items = Array.prototype.slice.call(slider.querySelectorAll('.zoom-item'));
     if(!items.length) return;
-
-    function updateZoom(){
-      const rect = slider.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const maxDist = rect.width / 2;
-      items.forEach(function(item){
-        const ir = item.getBoundingClientRect();
-        const ic = ir.left + ir.width / 2;
-        const dist = Math.abs(ic - centerX);
-        const ratio = Math.min(1, dist / (maxDist || 1));
-        item.classList.remove('center', 'near');
-        if(ratio < 0.22){
-          item.classList.add('center');
-        } else if(ratio < 0.58){
-          item.classList.add('near');
-        }
-      });
+    let centers = [];
+    function measure(){
+      centers = items.map(function(item){ return item.offsetLeft + item.offsetWidth / 2; });
     }
-
+    function update(){
+      const center = slider.scrollLeft + slider.clientWidth / 2;
+      const maxDist = Math.max(slider.clientWidth * 0.55, 1);
+      for(let i = 0; i < items.length; i++){
+        const d = Math.abs(centers[i] - center);
+        items[i].classList.remove('center', 'near');
+        if(d < maxDist * 0.28) items[i].classList.add('center');
+        else if(d < maxDist * 0.65) items[i].classList.add('near');
+      }
+    }
+    let ticking = false;
     slider.addEventListener('scroll', function(){
-      window.requestAnimationFrame(updateZoom);
+      if(!ticking){
+        ticking = true;
+        requestAnimationFrame(function(){ update(); ticking = false; });
+      }
     }, {passive: true});
-    window.addEventListener('resize', updateZoom);
-    setTimeout(updateZoom, 60);
+    window.addEventListener('resize', function(){ measure(); update(); });
+    setTimeout(function(){ measure(); update(); }, 40);
   });
 }
 
@@ -1277,21 +1047,21 @@ function homePage(user) {
           <div class="stat-box"><div class="ic">💎</div><div class="val">10K+</div><div class="lbl">Premium</div></div>
           <div class="stat-box"><div class="ic">🛡️</div><div class="val">99.9%</div><div class="lbl">Uptime</div></div>
         </div>
-        <a href="${startHref}" class="btn-gold shine">Get Started →</a>
+        <a href="${startHref}" class="btn-gold">Get Started →</a>
       </div>
       <div class="hero-slide right">
         <div class="hero-crown-3d">💎</div>
         <div class="hero-title">VIP <span>LEAKOSINT</span></div>
         <div class="hero-sub">OWNER PRIVATE INTELLIGENCE</div>
         <div class="hero-desc">Deep database search for emails, phones & names with instant speed</div>
-        <a href="/premium" class="btn-gold shine">Upgrade Premium →</a>
+        <a href="/premium" class="btn-gold">Upgrade Premium →</a>
       </div>
       <div class="hero-slide left">
         <div class="hero-crown-3d">⚡</div>
         <div class="hero-title">12+ <span>TOOLS</span></div>
         <div class="hero-sub">PHONE • TG • RTO • IFSC • CNIC</div>
         <div class="hero-desc">Instant VIP results in one glowing terminal box</div>
-        <a href="${startHref}" class="btn-gold shine">Explore Tools →</a>
+        <a href="${startHref}" class="btn-gold">Explore Tools →</a>
       </div>
       <div class="slider-dots">
         <span class="slider-dot active"></span>
@@ -1300,23 +1070,23 @@ function homePage(user) {
       </div>
     </div>
 
-    <div class="card magic tilt">
+    <div class="card">
       <div class="card-title">⚡ Why Choose RAJPUT INFO?</div>
       <ul class="feature-list">
         <li>All-in-One OSINT Tools (Phone, TG, Vehicle, IFSC, Pincode, CNIC)</li>
-        <li>Swipe-to-Zoom Smooth VIP Experience</li>
+        <li>Fast Swipe-to-Zoom VIP Experience</li>
         <li>100% Secure & Private Account Access</li>
         <li>Admin-Controlled Credits & Premium System</li>
         <li>24/7 WhatsApp Support</li>
       </ul>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:8px">📞 Contact Owner on WhatsApp</a>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:8px">📞 Contact Owner on WhatsApp</a>
     </div>
 
-    <div class="card tilt">
+    <div class="card">
       <div class="card-title">🔮 VIP Features</div>
       <div class="stats-row" style="margin-bottom:0">
         <div class="stat-box"><div class="ic">🪄</div><div class="val">Swipe</div><div class="lbl">Zoom UI</div></div>
-        <div class="stat-box"><div class="ic">✨</div><div class="val">Fast</div><div class="lbl">Results</div></div>
+        <div class="stat-box"><div class="ic">⚡</div><div class="val">Fast</div><div class="lbl">Results</div></div>
         <div class="stat-box"><div class="ic">🔒</div><div class="val">Secure</div><div class="lbl">Sessions</div></div>
       </div>
     </div>`;
@@ -1327,7 +1097,7 @@ function loginHtml(error) {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Login | ${APP_NAME}</title><style>${commonCss()}</style></head><body>
 <div class="login-wrap">
-  <div class="card magic tilt login-card">
+  <div class="card login-card">
     <div class="hero-crown-3d">👑</div>
     <div class="hero-title">RAJPUT <span>INFO</span></div>
     <div class="hero-sub">— VIP OSINT PORTAL —</div>
@@ -1335,7 +1105,7 @@ function loginHtml(error) {
     <form method="POST" action="/login" style="display:flex;flex-direction:column;gap:12px;text-align:left;margin-top:8px">
       <div><label>USERNAME / ID</label><input name="username" placeholder="Enter your User ID" required autofocus></div>
       <div><label>PASSWORD</label><input name="password" type="password" placeholder="Enter your Password" required></div>
-      <button type="submit" class="btn-gold shine" style="margin-top:4px">🔮 ACCESS PORTAL</button>
+      <button type="submit" class="btn-gold" style="margin-top:4px">🔮 ACCESS PORTAL</button>
     </form>
     <a class="btn-outline" href="${WHATSAPP_URL}" target="_blank" style="background:linear-gradient(90deg,#128C7E,#25D366);color:#fff;border:none">📞 Contact Owner on WhatsApp</a>
     <div class="hero-foot" style="margin-top:16px;font-size:11px;color:var(--muted)">Message: <b>DARKNESS</b> • Account only provided by Admin</div>
@@ -1358,7 +1128,7 @@ function dashboardPage({ user, logs, maintenance }) {
     : `<div style="font-size:12px;color:var(--muted);padding:6px 0">No recent activity yet.</div>`;
   const content = `
     ${maintenance === "1" && !isAdmin ? `<div class="status-msg err" style="display:block">🔧 Under maintenance. Try again later.</div>` : ""}
-    <div class="card magic tilt">
+    <div class="card">
       <div class="welcome-row">
         <div class="avatar-ring">👑</div>
         <div>
@@ -1409,7 +1179,7 @@ function searchPage({ user, selectedTool }) {
   const visibleTools = TOOLS.filter(t => !t.ownerOnly || isAdmin);
   const activeTool = visibleTools.find(t => t.id === selectedTool) || visibleTools[0];
   const content = `
-    <div class="card magic tilt">
+    <div class="card">
       <div class="card-title">${activeTool.icon} ${esc(activeTool.name)}</div>
       <p class="tool-sub">${esc(activeTool.desc)} • 1 Search = 1 Credit (auto refund if no result)</p>
       <form id="searchForm" data-type="${activeTool.id}">
@@ -1423,11 +1193,11 @@ function searchPage({ user, selectedTool }) {
           <label>SEARCH QUERY</label>
           <input id="query" placeholder="${esc(activeTool.ph)}" required>
         </div>
-        <button type="submit" class="btn-gold shine">🔮 Search Now</button>
+        <button type="submit" class="btn-gold">🔮 Search Now</button>
       </form>
     </div>
     <div id="statusBox" class="status-msg"></div>
-    <div id="resultWrap" class="result-wrap"><div id="resultBox" class="result-box magic"></div></div>
+    <div id="resultWrap" class="result-wrap"><div id="resultBox" class="result-box"></div></div>
   `;
   return layout({ title: activeTool.name, user, active: "tools", content, needSearch: true });
 }
@@ -1447,7 +1217,7 @@ function accountPage({ user, msg }) {
   const isAdmin = user.role === "admin";
   const premText = isAdmin ? "Owner / Lifetime" : (user.is_premium ? ("Active till " + (user.premium_until || "18-12-2027")) : "Inactive");
   const content = `
-    <div class="card magic tilt profile-hero">
+    <div class="card profile-hero">
       <div class="profile-avatar">👑</div>
       <div class="profile-name">${esc(user.username)}</div>
       <div class="profile-role">💎 ${isAdmin || user.is_premium ? 'Premium User' : 'Standard User'}</div>
@@ -1466,16 +1236,16 @@ function accountPage({ user, msg }) {
       <div class="card-title">⚙️ Security</div>
       <form method="post" action="/account/change_password" style="display:flex;flex-direction:column;gap:10px">
         <div><label>NEW PASSWORD</label><input name="new_password" type="password" placeholder="Enter new password" required minlength="4"></div>
-        <button type="submit" class="btn-gold shine">Update Password</button>
+        <button type="submit" class="btn-gold">Update Password</button>
       </form>
     </div>
     <div class="card">
       <div class="card-title">🔗 Quick Links</div>
       <div class="info-list">
-        <a class="info-row" href="/logs" style="text-decoration:none"><div class="left">📜 My Logs</div><div class="right">›</div></a>
-        <a class="info-row" href="/premium" style="text-decoration:none"><div class="left">💎 Premium Plans</div><div class="right">›</div></a>
-        <a class="info-row" href="${WHATSAPP_URL}" target="_blank" style="text-decoration:none"><div class="left">💬 Support (WhatsApp)</div><div class="right">›</div></a>
-        <a class="info-row" href="/logout" style="text-decoration:none"><div class="left" style="color:#f87171">⏻ Logout</div><div class="right" style="color:#f87171">›</div></a>
+        <a class="info-row" href="/logs"><div class="left">📜 My Logs</div><div class="right">›</div></a>
+        <a class="info-row" href="/premium"><div class="left">💎 Premium Plans</div><div class="right">›</div></a>
+        <a class="info-row" href="${WHATSAPP_URL}" target="_blank"><div class="left">💬 Support (WhatsApp)</div><div class="right">›</div></a>
+        <a class="info-row" href="/logout"><div class="left" style="color:#f87171">⏻ Logout</div><div class="right" style="color:#f87171">›</div></a>
       </div>
     </div>`;
   return layout({ title: "Account", user, active: "account", content });
@@ -1483,7 +1253,7 @@ function accountPage({ user, msg }) {
 
 function premiumPage(user) {
   const content = `
-    <div class="card magic tilt">
+    <div class="card">
       <div class="hero-crown-3d">👑</div>
       <div class="hero-title" style="font-size:22px">Upgrade to <span>Premium</span></div>
       <div class="hero-desc" style="margin-top:6px">Get more features & unlimited access</div>
@@ -1495,7 +1265,6 @@ function premiumPage(user) {
         <li>No Ads • 100% Private</li>
       </ul>
     </div>
-
     <div class="card">
       <div class="card-title" style="justify-content:center">💎 Choose Your Plan (Swipe to Zoom)</div>
       <div class="zoom-slider plans">
@@ -1516,7 +1285,7 @@ function premiumPage(user) {
           <div class="plan-buy">Buy Now →</div>
         </a>
       </div>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:10px">💎 Buy Premium on WhatsApp</a>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:10px">💎 Buy Premium on WhatsApp</a>
       <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:10px">🛡️ 100% Secure Payment • Message: DARKNESS</div>
     </div>`;
   return layout({ title: "Premium", user, active: "account", content });
@@ -1524,7 +1293,7 @@ function premiumPage(user) {
 
 function aboutPage(user) {
   const content = `
-    <div class="card magic tilt">
+    <div class="card">
       <div class="card-title">👑 About Us</div>
       <p style="font-size:12.5px;color:#d6d6df;line-height:1.7;margin-bottom:12px">
         <b>RAJPUT INFO</b> is a powerful and reliable Premium OSINT Platform designed to provide accurate, fast, and professional intelligence lookup tools with a clean VIP experience.
@@ -1535,7 +1304,7 @@ function aboutPage(user) {
         <li>24/7 WhatsApp Support</li>
       </ul>
       <div style="text-align:center;margin-top:16px;font-size:13px;font-weight:900;color:var(--gold1)">— Stay Connected —</div>
-      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold shine" style="margin-top:10px">📞 Contact Owner on WhatsApp (DARKNESS)</a>
+      <a href="${WHATSAPP_URL}" target="_blank" class="btn-gold" style="margin-top:10px">📞 Contact Owner on WhatsApp (DARKNESS)</a>
       <div style="text-align:center;font-size:11px;color:var(--muted);margin-top:14px">👨‍💻 Developer: ${OWNER}<br>© 2026 RAJPUT INFO • All Rights Reserved</div>
     </div>`;
   return layout({ title: "About", user, active: "account", content });
@@ -1550,7 +1319,7 @@ function adminPage({ user, users, logs, maintenance, msg }) {
   </tr>`).join("");
   const logRows = logs.map(l => `<tr><td>${esc(l.username || "N/A")}</td><td>${esc(l.search_type)}</td><td>${esc(l.query)}</td><td>${esc(l.result_summary)}</td></tr>`).join("");
   const content = `
-    <div class="card magic tilt" style="border-color:rgba(239,68,68,.55);text-align:center">
+    <div class="card" style="border-color:rgba(239,68,68,.55);text-align:center">
       <div class="hero-crown-3d" style="font-size:34px">👑</div>
       <div class="hero-title" style="font-size:20px;color:#f87171">ADMIN PANEL</div>
       <div class="hero-sub" style="margin-bottom:0">OWNER CONTROL CENTER</div>
@@ -1574,7 +1343,7 @@ function adminPage({ user, users, logs, maintenance, msg }) {
           <input name="credits" type="number" value="3" min="1" placeholder="Credits" style="flex:1">
           <select name="is_premium" style="flex:1"><option value="0">Standard User</option><option value="1">💎 Premium User</option></select>
         </div>
-        <button type="submit" class="btn-gold shine">Create User</button>
+        <button type="submit" class="btn-gold">Create User</button>
         <button type="button" class="btn-outline" onclick="genCreds()">🎲 Generate Random ID/Pass</button>
       </form>
     </div>
@@ -1583,7 +1352,7 @@ function adminPage({ user, users, logs, maintenance, msg }) {
       <form method="post" action="/admin/add_credits" style="display:flex;gap:8px;flex-wrap:wrap">
         <input name="user_id" type="number" placeholder="User ID" required style="flex:1;min-width:110px">
         <input name="amount" type="number" placeholder="+Credits" required style="flex:1;min-width:110px">
-        <button type="submit" class="btn-gold shine" style="width:100%">Add Credits</button>
+        <button type="submit" class="btn-gold" style="width:100%">Add Credits</button>
       </form>
     </div>
     <div class="card">
@@ -1608,13 +1377,11 @@ async function getAuthUser(request, env) {
   return user || null;
 }
 async function handleLoginGet(request, env, url) {
-  await ensureSchema(env); await ensureAdmin(env);
   const sid = getCookie(request, COOKIE_NAME);
   if (await verifySession(sid, env)) return Response.redirect(new URL("/dashboard", url), 302);
   return new Response(loginHtml(url.searchParams.get("error")), { headers: { "Content-Type": "text/html; charset=utf-8", "Set-Cookie": clearSessionCookie() } });
 }
 async function handleLoginPost(request, env, url) {
-  await ensureSchema(env); await ensureAdmin(env);
   const form = await request.formData();
   const username = String(form.get("username") || "").trim();
   const password = String(form.get("password") || "");
@@ -1725,8 +1492,7 @@ export default {
     const path = url.pathname;
     const method = request.method;
     try {
-      await ensureSchema(env);
-      await ensureAdmin(env);
+      await ensureInit(env);
       if (path === "/" && method === "GET") { const user = await getAuthUser(request, env); return new Response(homePage(user), { headers: { "Content-Type": "text/html; charset=utf-8" } }); }
       if (path === "/login" && method === "GET") return await handleLoginGet(request, env, url);
       if (path === "/login" && method === "POST") return await handleLoginPost(request, env, url);
